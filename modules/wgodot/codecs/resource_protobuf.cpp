@@ -25,6 +25,32 @@ struct Record {
 };
 
 class LoadContext : public Context {
+	struct SharedSource {
+		Ref<Resource> resource;
+		const Codec *codec = nullptr;
+	};
+	// Links in a catalog page repeatedly use the same immutable source. Resolve
+	// its resource and codec once per load, without a process-wide retention map.
+	HashMap<int64_t, SharedSource> shared_sources;
+
+	const SharedSource &shared_source(int64_t p_external) {
+		if (const SharedSource *source = shared_sources.getptr(p_external)) {
+			return *source;
+		}
+		SharedSource source;
+		source.resource = resolve({ 0, p_external });
+		if (source.resource.is_valid()) {
+			const StringName name = source.resource->get_class();
+			for (int i = 0; i < codec_count; i++) {
+				if (name == StringName(codecs[i]->name)) {
+					source.codec = codecs[i];
+					break;
+				}
+			}
+		}
+		return shared_sources.insert(p_external, source)->value;
+	}
+
 public:
 	Vector<Record> records;
 	ResourceFormatLoader::CacheMode cache_mode;
@@ -86,22 +112,15 @@ public:
 			if (!link.valid || link.remaining() || !external || destination > 536870911 || member > 536870911 || assigned.has(destination)) {
 				return false;
 			}
-			const Ref<Resource> source = resolve({ 0, external });
-			const Codec *source_codec = nullptr;
-			for (int i = 0; source.is_valid() && i < codec_count; i++) {
-				if (source->get_class() == StringName(codecs[i]->name)) {
-					source_codec = codecs[i];
-					break;
-				}
-			}
-			const Field *from = source_codec ? source_codec->find(member) : nullptr;
+			const SharedSource &source = shared_source(external);
+			const Field *from = source.codec ? source.codec->find(member) : nullptr;
 			const Field *to = record.codec->find(destination);
 			if (!from || !to) {
 				return false;
 			}
 			// The typed source writer and destination reader share one schema.
 			// Container sharing uses the binding's direct assignment hook below.
-			if (!to->share || !to->share(record.resource.ptr(), source.ptr(), *from)) {
+			if (!to->share || !to->share(record.resource.ptr(), source.resource.ptr(), *from)) {
 				return false;
 			}
 			assigned.insert(destination);

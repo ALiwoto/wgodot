@@ -130,6 +130,11 @@ enum {
 	FORMAT_VERSION_NO_NODEPATH_PROPERTY = 3,
 };
 
+// wgodot-changes::begin
+static_assert(WGlobalResources::BINARY_REFERENCE != VARIANT_WRECORD,
+		"Shared resource references and records must have distinct binary tags.");
+// wgodot-changes::end
+
 void ResourceLoaderBinary::_advance_padding(uint32_t p_len) {
 	uint32_t extra = 4 - (p_len % 4);
 	if (extra < 4) {

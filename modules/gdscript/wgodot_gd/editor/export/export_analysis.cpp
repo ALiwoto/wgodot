@@ -19,8 +19,11 @@ namespace WGodotGDScriptExportTransform {
 thread_local ExportAnalysis *ExportAnalysis::active = nullptr;
 
 ExportAnalysis::Scope::Scope(ExportAnalysis &p_analysis) :
+		Scope(&p_analysis) {}
+
+ExportAnalysis::Scope::Scope(ExportAnalysis *p_analysis) :
 		previous(active) {
-	active = &p_analysis;
+	active = p_analysis;
 }
 
 ExportAnalysis::Scope::~Scope() {

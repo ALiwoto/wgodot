@@ -32,6 +32,8 @@ public:
 
 	public:
 		explicit Scope(ExportAnalysis &p_analysis);
+		// A null scope uses real compiled scripts for resource initialization.
+		explicit Scope(ExportAnalysis *p_analysis);
 		~Scope();
 		Scope(const Scope &) = delete;
 		Scope &operator=(const Scope &) = delete;

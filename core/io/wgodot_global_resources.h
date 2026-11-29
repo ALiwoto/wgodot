@@ -5,7 +5,7 @@
 #include "core/variant/variant_parser.h"
 
 namespace WGlobalResources {
-inline constexpr uint32_t BINARY_REFERENCE = 0x57475201;
+inline constexpr uint32_t BINARY_REFERENCE = 0x57475301; // WGS1: shared resource/member.
 
 struct Reference {
 	StringName resource;

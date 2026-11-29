@@ -32,6 +32,7 @@
 #include "scene/resources/packed_scene.h"
 #include "scene/resources/wgodot_scene_types.h"
 
+#include "modules/gdscript/wgodot_gd/editor/export/export_analysis.h"
 #include "modules/wgodot/codecs/native_literals.h"
 #include "modules/wgodot/codecs/native_payload.h"
 #include "modules/wgodot/codecs/resource_codec.h"
@@ -1636,9 +1637,14 @@ public:
 	explicit WGodotCppResources(WGodotCppEmitter &p_emitter) :
 			emitter(&p_emitter), scenes(p_emitter.project, p_emitter.diagnostics) {}
 	void generate() {
-		if (WGlobalResources::start() != OK) {
-			emitter->diagnostics.push_back("Cannot generate global resources.");
-			return;
+		{
+			// Global defaults execute here on the analysis owner thread. They
+			// need compiled scripts, not analysis-only shallow class handles.
+			WGodotGDScriptExportTransform::ExportAnalysis::Scope runtime_scope(nullptr);
+			if (WGlobalResources::start() != OK) {
+				emitter->diagnostics.push_back("Cannot generate global resources.");
+				return;
+			}
 		}
 		const HashMap<StringName, String> global_paths = WGlobalResources::paths();
 		Vector<String> global_names;

@@ -15,7 +15,7 @@ namespace {
 constexpr uint32_t CACHE_TRAILER = 0x57474331; // WGC1, after the ordinary binary resource.
 // Bump for changes to text interpretation, binary codecs, native resource
 // defaults or this cache's metadata. Unrelated engine builds remain compatible.
-constexpr const char *CACHE_VERSION = "text-resource-v1";
+constexpr const char *CACHE_VERSION = "text-resource-v2";
 
 void collect_scripts(const Variant &p_value, Dictionary &r_scripts) {
 	if (p_value.get_type() == Variant::OBJECT) {
