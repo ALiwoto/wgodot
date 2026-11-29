@@ -28,6 +28,7 @@ class WGodotCppCache {
 	HashSet<String> changed_resources;
 	bool dependencies_dirty = true;
 	bool compatible = false;
+	bool resource_dependencies_compatible = false;
 	Error scan(const String &p_directory);
 	void update_changes();
 	void prepare_dependencies();
@@ -37,7 +38,7 @@ public:
 	bool up_to_date();
 	void track(const String &p_path);
 	void set_dependencies(const String &p_path, const PackedStringArray &p_dependencies);
-	void set_resource_signature(const String &p_path, const String &p_signature);
+	void set_resource_signature(const String &p_path, const String &p_signature, const PackedStringArray &p_dependencies);
 	String digest(const String &p_path);
 	Dictionary reuse(const String &p_key, const String &p_context);
 	void record(const String &p_key, const String &p_context, const PackedStringArray &p_inputs, const Dictionary &p_payload);

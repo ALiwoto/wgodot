@@ -8,6 +8,7 @@
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
+#include "core/object/class_db.h"
 #include "core/object/script_language.h"
 #include "core/string/string_builder.h"
 #include "core/templates/hash_set.h"
@@ -45,26 +46,122 @@ public:
 class ResourceLayout : public WGodotCppAstVisitor {
 	using Parser = GDScriptParser;
 	HashSet<int> method_lines;
+	HashSet<String> dependencies;
+
+	void type_dependencies(const Parser::DataType &p_type) {
+		if (!p_type.script_path.is_empty()) {
+			dependencies.insert(p_type.script_path);
+		}
+		for (int i = 0; i < p_type.get_container_element_type_count(); ++i) {
+			type_dependencies(p_type.get_container_element_type(i));
+		}
+	}
+
+	static bool constant_default(const Parser::ExpressionNode *p_value) {
+		if (!p_value || p_value->is_constant) {
+			return true;
+		}
+		// Mutable containers are fresh values, not constant expressions, even
+		// when every element is literal. Their construction cannot call scripts.
+		if (p_value->type == Parser::Node::ARRAY) {
+			for (const auto *element : static_cast<const Parser::ArrayNode *>(p_value)->elements) {
+				if (!constant_default(element)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		if (p_value->type == Parser::Node::DICTIONARY) {
+			for (const auto &element : static_cast<const Parser::DictionaryNode *>(p_value)->elements) {
+				if (!constant_default(element.key) || !constant_default(element.value)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		if (p_value->type == Parser::Node::CALL) {
+			const auto *call = static_cast<const Parser::CallNode *>(p_value);
+			// Builtin constructor calls are resolved directly by name; their
+			// callee identifier does not receive a metatype from the analyzer.
+			if (call->get_callee_type() != Parser::Node::IDENTIFIER || call->is_super ||
+					Parser::get_builtin_type(call->function_name) == Variant::VARIANT_MAX || !call->wgodot_field_initializers.is_empty()) {
+				return false;
+			}
+			for (const auto *argument : call->arguments) {
+				if (!constant_default(argument)) {
+					return false;
+				}
+			}
+			return true;
+		}
+		return false;
+	}
 
 	bool visit(const Parser::Node *p_node) override {
 		if (p_node->type == Parser::Node::CLASS) {
 			const auto *type = static_cast<const Parser::ClassNode *>(p_node);
+			// Scene factories bind node methods with typed function pointers and
+			// defaults. Keep their full interface/code dependencies conservative.
+			if (ClassDB::is_parent_class(type->base_type.native_type, SNAME("Node"))) {
+				return false;
+			}
+			type_dependencies(type->base_type);
 			ResourceLayout parent;
 			if (type->base_type.kind == Parser::DataType::CLASS && !parent.walk(type->base_type.class_type)) {
 				return false;
 			}
+			for (const auto &member : type->members) {
+				if (member.type == Parser::ClassNode::Member::ENUM_VALUE && !walk(member.enum_value.custom_value)) {
+					return false;
+				}
+				if (member.type == Parser::ClassNode::Member::FUNCTION) {
+					const StringName &name = member.function->identifier->name;
+					const auto &special = GDScriptLanguage::get_singleton()->strings;
+					MethodInfo native_method;
+					if (name == special._init || name == special._static_init || member.function->wgodot_override ||
+							(ClassDB::get_method_info(type->base_type.native_type, name, &native_method) && (native_method.flags & METHOD_FLAG_VIRTUAL))) {
+						return false;
+					}
+				}
+			}
 		} else if (p_node->type == Parser::Node::FUNCTION) {
 			const auto *method = static_cast<const Parser::FunctionNode *>(p_node);
-			if (String(method->identifier->name).begins_with("_")) {
-				return false;
-			}
 			for (int line = method->start_line; line <= method->end_line; ++line) {
 				method_lines.insert(line);
 			}
+			return true; // Runtime method signatures/bodies do not construct data.
 		} else if (p_node->type == Parser::Node::VARIABLE) {
 			const auto *variable = static_cast<const Parser::VariableNode *>(p_node);
 			if (variable->property != Parser::VariableNode::PROP_NONE ||
-					(variable->initializer && !variable->initializer->is_constant)) {
+					!constant_default(variable->initializer)) {
+				return false;
+			}
+			type_dependencies(variable->type_constraint);
+		} else if (p_node->type == Parser::Node::CONSTANT) {
+			type_dependencies(static_cast<const Parser::ConstantNode *>(p_node)->type_constraint);
+		} else if (p_node->type == Parser::Node::ENUM) {
+			for (const auto &value : static_cast<const Parser::EnumNode *>(p_node)->values) {
+				if (!walk(value.custom_value)) {
+					return false;
+				}
+			}
+		} else if (p_node->type == Parser::Node::ANNOTATION) {
+			for (const auto *argument : static_cast<const Parser::AnnotationNode *>(p_node)->arguments) {
+				if (!walk(argument)) {
+					return false;
+				}
+			}
+		} else if (p_node->is_expression()) {
+			type_dependencies(static_cast<const Parser::ExpressionNode *>(p_node)->type_constraint);
+			if (p_node->type == Parser::Node::PRELOAD) {
+				const auto *preload = static_cast<const Parser::PreloadNode *>(p_node);
+				if (preload->resource.is_valid()) {
+					dependencies.insert(preload->resource->get_path());
+				}
+			}
+		}
+		for (const auto *annotation : p_node->annotations) {
+			if (!walk(annotation)) {
 				return false;
 			}
 		}
@@ -76,6 +173,17 @@ class ResourceLayout : public WGodotCppAstVisitor {
 	}
 
 public:
+	PackedStringArray get_dependencies(const String &p_source) const {
+		PackedStringArray result;
+		for (const String &path : dependencies) {
+			if (path != p_source) {
+				result.push_back(path);
+			}
+		}
+		result.sort();
+		return result;
+	}
+
 	String signature(const String &p_source) const {
 		const PackedStringArray lines = p_source.split("\n");
 		StringBuilder layout;
@@ -352,7 +460,7 @@ void WGodotCppProject::cache_dependencies(WGodotCppCache &p_cache) const {
 		ResourceLayout layout;
 		const auto *source = export_project.get_source(parser->get_path());
 		if (source && WGodotPartialClasses::paths(parser->get_path()).size() <= 1 && layout.walk(parser->get_parser()->get_tree())) {
-			p_cache.set_resource_signature(parser->get_path(), layout.signature(source->get_text()));
+			p_cache.set_resource_signature(parser->get_path(), layout.signature(source->get_text()), layout.get_dependencies(parser->get_path()));
 		}
 	}
 }

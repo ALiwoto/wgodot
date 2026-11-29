@@ -24,6 +24,9 @@ constexpr const char *CACHE_FILE = ".gd2cpp-cache.bin";
 constexpr const char *CACHE_VERSION = "gd2cpp-v7";
 // Dependency extraction has a separate lifetime from native code generation.
 constexpr const char *DEPENDENCY_CACHE_VERSION = "resource-dependencies-v1";
+// Construction/dependency-policy changes refresh resource units once, without
+// discarding reusable C++ units. Old caches may have missed an invalidation.
+constexpr int RESOURCE_DEPENDENCIES_VERSION = 2;
 
 String input_digest(const String &p_path) {
 	if (p_path.begins_with("uid://")) {
@@ -112,6 +115,7 @@ Error WGodotCppCache::open(const String &p_directory, const String &p_target, bo
 	old_inputs = previous.get("inputs", Dictionary());
 	old_units = previous.get("units", Dictionary());
 	old_outputs = previous.get("outputs", Dictionary());
+	resource_dependencies_compatible = int(previous.get("resource_dependencies_version", 0)) == RESOURCE_DEPENDENCIES_VERSION;
 	print_line(vformat("Native cache load: %d ms", OS::get_singleton()->get_ticks_msec() - phase_started));
 	phase_started = OS::get_singleton()->get_ticks_msec();
 	RETURN_IF_ERROR(scan("res://"));
@@ -296,11 +300,15 @@ void WGodotCppCache::set_dependencies(const String &p_path, const PackedStringAr
 	}
 }
 
-void WGodotCppCache::set_resource_signature(const String &p_path, const String &p_signature) {
+void WGodotCppCache::set_resource_signature(const String &p_path, const String &p_signature, const PackedStringArray &p_dependencies) {
 	track(p_path);
 	Dictionary entry = inputs[p_path];
 	entry["resource_signature"] = p_signature;
+	entry["resource_dependencies"] = p_dependencies;
 	dependencies_dirty = true;
+	for (const String &dependency : p_dependencies) {
+		track(dependency);
+	}
 }
 
 void WGodotCppCache::update_changes() {
@@ -310,30 +318,37 @@ void WGodotCppCache::update_changes() {
 	changed.clear();
 	changed_resources.clear();
 	HashMap<String, Vector<String>> consumers;
+	HashMap<String, Vector<String>> resource_consumers;
 	for (const KeyValue<Variant, Variant> &input : inputs) {
 		const String path = input.key;
 		const Dictionary current = input.value;
 		const Dictionary old = old_inputs.get(path, Dictionary());
+		const bool source_changed = current["digest"] != old.get("digest", "");
 		const bool dependencies_changed = current["dependencies"] != old.get("dependencies", PackedStringArray());
-		if (dependencies_changed || current["digest"] != old.get("digest", "")) {
+		if (dependencies_changed || source_changed) {
 			changed.insert(path);
 		}
-		if (dependencies_changed || current.get("resource_signature", current["digest"]) != old.get("resource_signature", old.get("digest", ""))) {
+		const PackedStringArray resource_dependencies = current.get("resource_dependencies", current["dependencies"]);
+		if (resource_dependencies != old.get("resource_dependencies", old.get("dependencies", PackedStringArray())) ||
+				current.get("resource_signature", current["digest"]) != old.get("resource_signature", old.get("digest", ""))) {
 			changed_resources.insert(path);
 		}
 		for (const String &dependency : PackedStringArray(current["dependencies"])) {
 			consumers[dependency].push_back(path);
 		}
+		for (const String &dependency : resource_dependencies) {
+			resource_consumers[dependency].push_back(path);
+		}
 	}
 	// Propagate once for the entire graph, including cycles. Walking every
 	// resource's transitive dependencies independently makes catalogs quadratic.
-	auto propagate = [&](HashSet<String> &p_changed) {
+	auto propagate = [&](HashSet<String> &p_changed, const HashMap<String, Vector<String>> &p_consumers) {
 		Vector<String> pending;
 		for (const String &path : p_changed) {
 			pending.push_back(path);
 		}
 		for (int index = 0; index < pending.size(); ++index) {
-			const auto *parents = consumers.getptr(pending[index]);
+			const auto *parents = p_consumers.getptr(pending[index]);
 			if (!parents) {
 				continue;
 			}
@@ -345,8 +360,17 @@ void WGodotCppCache::update_changes() {
 			}
 		}
 	};
-	propagate(changed);
-	propagate(changed_resources);
+	propagate(changed, consumers);
+	// Construction with script calls must observe full code changes, even
+	// when the called helper itself has a stable data layout. Pure layouts
+	// instead follow only their construction edges below. Do not promote
+	// resources here: their full graph also contains runtime-only methods.
+	for (const String &path : changed) {
+		if (path.get_extension() == "gd" && !Dictionary(inputs[path]).has("resource_signature")) {
+			changed_resources.insert(path);
+		}
+	}
+	propagate(changed_resources, resource_consumers);
 	dependencies_dirty = false;
 }
 
@@ -366,14 +390,15 @@ bool WGodotCppCache::output_matches(const String &p_name, const String &p_digest
 }
 
 bool WGodotCppCache::up_to_date() {
-	if (!old_outputs.has(WGodotResourceSnapshot::FILENAME)) {
-		return false;
-	}
+	// Discover the complete graph even for a new cache/schema generation.
+	// Deferring it until reuse() discovers files one by one repeatedly rebuilds
+	// the entire invalidation graph while emitting large resource catalogs.
 	prepare_dependencies();
 	for (const String &path : inventory) {
 		track(path);
 	}
-	if (!compatible || PackedStringArray(previous.get("inventory", PackedStringArray())) != inventory) {
+	if (!compatible || !resource_dependencies_compatible || !old_outputs.has(WGodotResourceSnapshot::FILENAME) ||
+			PackedStringArray(previous.get("inventory", PackedStringArray())) != inventory) {
 		return false;
 	}
 	update_changes();
@@ -393,7 +418,7 @@ bool WGodotCppCache::up_to_date() {
 }
 
 Dictionary WGodotCppCache::reuse(const String &p_key, const String &p_context) {
-	if (!compatible) {
+	if (!compatible || (!resource_dependencies_compatible && !p_key.begins_with("class:"))) {
 		return Dictionary();
 	}
 	const Dictionary entry = old_units.get(p_key, Dictionary());
@@ -461,6 +486,7 @@ Error WGodotCppCache::commit(const HashMap<String, String> &p_files, int p_class
 	state["units"] = units;
 	state["outputs"] = outputs;
 	state["class_count"] = p_class_count;
+	state["resource_dependencies_version"] = RESOURCE_DEPENDENCIES_VERSION;
 	const String temporary = directory.path_join(String(CACHE_FILE) + ".tmp");
 	Error error;
 	Ref<FileAccess> file = FileAccess::open(temporary, FileAccess::WRITE, &error);
