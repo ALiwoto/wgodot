@@ -1,9 +1,12 @@
 // wgodot-changes::file
 #include "wgodot_animation_property.h"
 
+#ifndef _3D_DISABLED
 #include "scene/3d/mesh_instance_3d.h"
+#endif
 #include "scene/main/canvas_item.h"
 #include "scene/resources/material.h"
+#include "servers/rendering/storage/wgodot_instance_shader_parameters.h"
 
 namespace {
 enum class Source {
@@ -66,6 +69,11 @@ ShaderPath parse_path(const NodePath &p_path) {
 			return {};
 		}
 	}
+#ifdef _3D_DISABLED
+	if (result.source != Source::CanvasMaterial) {
+		return {};
+	}
+#endif
 	if (count == parameter_end) {
 		return result;
 	}
@@ -105,6 +113,7 @@ class ShaderBinding : public RefCounted {
 		switch (path.source) {
 			case Source::CanvasMaterial:
 				return static_cast<CanvasItem *>(object)->get_material();
+#ifndef _3D_DISABLED
 			case Source::MaterialOverride:
 				return static_cast<GeometryInstance3D *>(object)->get_material_override();
 			case Source::MaterialOverlay:
@@ -116,6 +125,7 @@ class ShaderBinding : public RefCounted {
 				}
 				return mesh->get_surface_override_material(path.surface);
 			}
+#endif
 			default: return Ref<ShaderMaterial>();
 		}
 	}
@@ -194,13 +204,15 @@ class ShaderBinding : public RefCounted {
 
 public:
 	ShaderBinding(Node *p_owner, const ShaderPath &p_path) : owner(p_owner->get_instance_id()), path(p_path) {
+#ifndef _3D_DISABLED
 		if (path.source == Source::Instance) {
 			auto *geometry = static_cast<GeometryInstance3D *>(p_owner);
 			instance = geometry->get_instance_shader_parameters();
 			slot = instance->find_or_add(path.parameter);
-		} else {
-			prepare();
+			return;
 		}
+#endif
+		prepare();
 	}
 
 	ObjectID target_id() {
@@ -252,6 +264,7 @@ public:
 				material->set_shader_parameter_at(slot, value);
 			}
 		} else {
+#ifndef _3D_DISABLED
 			if constexpr (instance_value<T>) {
 				if (path.source == Source::Instance) {
 					auto *geometry = Object::cast_to<GeometryInstance3D>(ObjectDB::get_instance(owner));
@@ -261,6 +274,7 @@ public:
 					return;
 				}
 			}
+#endif
 			if (prepare()) {
 				material->set_shader_parameter_at(slot, p_value);
 			}
@@ -335,9 +349,12 @@ bool WGodotAnimationProperty::supports_engine_value(const NodePath &p_path, WAni
 WGodotAnimationPropertyBinding WGodotAnimationProperty::bind_engine(Node *p_node, const NodePath &p_path, WAnimationValueKind p_kind) {
 	const ShaderPath path = parse_path(p_path);
 	if (path.source == Source::Unknown ||
-			(path.source == Source::CanvasMaterial && !Object::cast_to<CanvasItem>(p_node)) ||
-			(path.source == Source::SurfaceMaterial && !Object::cast_to<MeshInstance3D>(p_node)) ||
-			((path.source == Source::Instance || path.source == Source::MaterialOverride || path.source == Source::MaterialOverlay) && !Object::cast_to<GeometryInstance3D>(p_node))) {
+			(path.source == Source::CanvasMaterial && !Object::cast_to<CanvasItem>(p_node))
+#ifndef _3D_DISABLED
+			|| (path.source == Source::SurfaceMaterial && !Object::cast_to<MeshInstance3D>(p_node))
+			|| ((path.source == Source::Instance || path.source == Source::MaterialOverride || path.source == Source::MaterialOverlay) && !Object::cast_to<GeometryInstance3D>(p_node))
+#endif
+	) {
 		return {};
 	}
 	WGodotAnimationPropertyBinding result;

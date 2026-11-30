@@ -744,6 +744,24 @@ JNIEXPORT jstring JNICALL Java_org_godotengine_godot_GodotLib_getProjectResource
 	const String resource_dir = OS::get_singleton()->get_resource_dir();
 	return env->NewStringUTF(resource_dir.utf8().get_data());
 }
+// wgodot-changes::begin
+JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_dropFiles(JNIEnv *env, jclass clazz, jobjectArray p_paths) {
+	if (!DisplayServer::get_singleton() || !p_paths) {
+		return;
+	}
+	Vector<String> paths;
+	for (jsize index = 0; index < env->GetArrayLength(p_paths); index++) {
+		jstring path = static_cast<jstring>(env->GetObjectArrayElement(p_paths, index));
+		const jchar *text = env->GetStringChars(path, nullptr);
+		if (text) {
+			paths.push_back(String::utf16(reinterpret_cast<const char16_t *>(text), env->GetStringLength(path)));
+			env->ReleaseStringChars(path, text);
+		}
+		env->DeleteLocalRef(path);
+	}
+	static_cast<DisplayServerAndroid *>(DisplayServer::get_singleton())->drop_files(paths);
+}
+// wgodot-changes::end
 JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_isEditorHint(JNIEnv *env, jclass clazz) {
 	Engine *engine = Engine::get_singleton();
 	if (engine) {

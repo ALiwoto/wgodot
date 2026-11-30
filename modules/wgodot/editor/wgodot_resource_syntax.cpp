@@ -6,7 +6,10 @@
 #include "wgodot_resource_validation.h"
 
 #include "core/io/dir_access.h"
+#include "core/object/message_queue.h"
 #include "core/os/os.h"
+#include "core/os/thread.h"
+#include "servers/rendering/rendering_server.h"
 
 namespace {
 struct ProjectResources {
@@ -47,6 +50,12 @@ Error WGodotResourceSyntax::check_project(const WGodotResourceTypes &p_types, co
 	validation->start(check.paths, p_types);
 	Dictionary result = validation->poll();
 	while (result.is_empty()) {
+		if (Thread::is_main_thread()) {
+			// Shader includes loaded by validation workers finalize resource
+			// connections on the main queue. CLI checks have no frame loop.
+			RenderingServer::get_singleton()->sync();
+			MessageQueue::get_main_singleton()->flush();
+		}
 		OS::get_singleton()->delay_usec(1000);
 		result = validation->poll();
 	}

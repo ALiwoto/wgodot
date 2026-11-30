@@ -288,6 +288,11 @@ public class GodotLib {
 	 */
 	public static native void filePickerCallback(boolean p_ok, String[] p_selected_paths);
 
+	// wgodot-changes::begin
+	/** Deliver opened documents on Godot's render thread through Window.files_dropped. */
+	public static native void dropFiles(String[] paths);
+	// wgodot-changes::end
+
 	/**
 	 * Invoked on the GL thread to configure the height of the virtual keyboard.
 	 */

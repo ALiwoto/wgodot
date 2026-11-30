@@ -1,0 +1,13 @@
+# wgodot-changes::file
+Import("env")
+Import("env_modules")
+
+env_runtime = env_modules.Clone()
+env_runtime.add_source_files(env.modules_sources, "register_types.cpp")
+env_runtime.add_source_files(env.modules_sources, [
+    File("#modules/wgodot/documents/pdf_document.cpp"),
+    File("#modules/wgodot/documents/epub_document.cpp"),
+    File("#modules/wgodot/platform_storage.cpp"),
+])
+if not env["disable_xr"]:
+    env_runtime.add_source_files(env.modules_sources, File("#modules/wgodot/xr/meta_body_tracking.cpp"))

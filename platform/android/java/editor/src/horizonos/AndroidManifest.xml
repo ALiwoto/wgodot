@@ -17,6 +17,11 @@
         android:name="oculus.software.handtracking"
         android:required="false" />
 
+    <!-- wgodot-changes::begin -->
+    <uses-permission android:name="com.oculus.permission.BODY_TRACKING" />
+    <uses-feature android:name="com.oculus.software.body_tracking" android:required="false" />
+    <!-- wgodot-changes::end -->
+
     <!-- Passthrough feature flag -->
     <uses-feature android:name="com.oculus.feature.PASSTHROUGH"
         android:required="false" />

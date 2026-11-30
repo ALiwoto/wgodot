@@ -89,6 +89,9 @@ class DisplayServerAndroid : public DisplayServer {
 	Callable input_event_callback;
 	Callable input_text_callback;
 	Callable rect_changed_callback;
+	// wgodot-changes::begin
+	Callable drop_files_callback;
+	// wgodot-changes::end
 
 	Callable system_theme_changed;
 	Callable hardware_keyboard_connection_changed;
@@ -173,6 +176,9 @@ public:
 	virtual void window_set_drop_files_callback(const Callable &p_callable, DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) override;
 
 	void send_window_event(DisplayServerEnums::WindowEvent p_event, bool p_deferred = false) const;
+	// wgodot-changes::begin
+	void drop_files(const Vector<String> &p_files);
+	// wgodot-changes::end
 	void send_input_event(const Ref<InputEvent> &p_event) const;
 	void send_input_text(const String &p_text) const;
 

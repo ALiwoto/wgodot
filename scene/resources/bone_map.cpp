@@ -165,6 +165,12 @@ void BoneMap::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_skeleton_bone_name", "profile_bone_name"), &BoneMap::get_skeleton_bone_name);
 	ClassDB::bind_method(D_METHOD("set_skeleton_bone_name", "profile_bone_name", "skeleton_bone_name"), &BoneMap::set_skeleton_bone_name);
 
+	// wgodot-changes::begin
+	// Declare keyed mappings through the typed accessor contract for source
+	// validation and direct native resource construction.
+	ClassDB::add_native_property_pattern(get_class_static(), { "bone_map/", "", "set_skeleton_bone_name", "get_skeleton_bone_name", Variant::STRING_NAME });
+	// wgodot-changes::end
+
 	ClassDB::bind_method(D_METHOD("find_profile_bone_name", "skeleton_bone_name"), &BoneMap::find_profile_bone_name);
 
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "profile", PROPERTY_HINT_RESOURCE_TYPE, SkeletonProfile::get_class_static()), "set_profile", "get_profile");

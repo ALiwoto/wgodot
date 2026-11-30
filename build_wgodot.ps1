@@ -16,6 +16,9 @@ param(
 	[string]$DiagnosticsDirectory = $env:SCONS_DIAGNOSTICS,
 	[string]$LogPath,
 	[string]$BuildProfilePath,
+	[bool]$ModulesEnabledByDefault = $true,
+	[ValidateSet('console', 'gui')]
+	[string]$WindowsSubsystem = 'console',
 	[string]$PostgreSQLPath,
 	[string]$PythonExecutable,
 	# Queue an incremental follow-up without overlapping an existing build.
@@ -112,9 +115,10 @@ try {
 		"use_llvm=$($LLVM.IsPresent.ToString().ToLowerInvariant())",
 		"arch=x86_64",
 		"target=$target",
+		"modules_enabled_by_default=$($ModulesEnabledByDefault.ToString().ToLowerInvariant())",
 		"debug_symbols=$debugSymbols",
 		"link_debug_symbols=$($Symbols.IsPresent.ToString().ToLowerInvariant())",
-		"windows_subsystem=console",
+		"windows_subsystem=$WindowsSubsystem",
 		"accesskit=no",
 		"angle=no",
 		"d3d12=no",

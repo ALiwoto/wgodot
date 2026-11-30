@@ -95,6 +95,9 @@ internal class FilePicker {
 						}
 					}
 					if (selectedFiles.isNotEmpty()) {
+						// wgodot-changes::begin
+						PersistedDocumentAccess.retain(context, data, selectedFiles)
+						// wgodot-changes::end
 						GodotLib.filePickerCallback(true, selectedFiles.toTypedArray())
 					} else {
 						GodotLib.filePickerCallback(false, emptyArray())
@@ -151,6 +154,12 @@ internal class FilePicker {
 		 * @return the MIME type as a string, or "application/octet-stream" if the type is unknown.
 		 */
 		private fun resolveMimeType(ext: String): String {
+			// wgodot-changes::begin
+			// MIME types may contain dots and need not appear in Android's registry.
+			if (ext.contains("/")) {
+				return ext
+			}
+			// wgodot-changes::end
 			val mimeTypeMap = MimeTypeMap.getSingleton()
 			var input = ext
 

@@ -9,8 +9,10 @@ env_wgodot = env_modules.Clone()
 
 env_wgodot.add_source_files(env.modules_sources, "*.cpp")
 env_wgodot.add_source_files(env.modules_sources, "codecs/*.cpp")
+env_wgodot.add_source_files(env.modules_sources, "documents/*.cpp")
 env_wgodot.add_source_files(env.modules_sources, "serialization/*.cpp")
 env_wgodot.add_source_files(env.modules_sources, "math/*.cpp")
+env_wgodot.add_source_files(env.modules_sources, "xr/*.cpp")
 env_wgodot.add_source_files(env.modules_sources, Glob("audio/*.cpp", exclude=["audio/playback_snapshot.cpp"]))
 env_audio_probe = env_wgodot.Clone()
 if env.get("module_vorbis_enabled", False):

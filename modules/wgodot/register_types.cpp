@@ -19,8 +19,12 @@
 #include "codecs/native_fields.h"
 #include "codecs/shader_material_codec.h"
 #include "codecs/resource_load_measurement.h"
+#include "documents/epub_document.h"
+#include "documents/pdf_document.h"
+#include "platform_storage.h"
 #include "object_metadata.h"
 #include "math/scalar_math.h"
+#include "xr/meta_body_tracking.h"
 #include "core/object/class_db.h"
 
 #include "wgodot_game_bridge.h"
@@ -71,6 +75,9 @@ void initialize_wgodot_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(WAnimation);
 		GDREGISTER_CLASS(WAnimationTracks);
 		GDREGISTER_CLASS(WAnimationPose);
+		GDREGISTER_CLASS(WPDFDocument);
+		GDREGISTER_CLASS(WEPUBDocument);
+		GDREGISTER_CLASS(WPlatformStorage);
 #ifndef _3D_DISABLED
 		GDREGISTER_CLASS(BoneLagSimulationState);
 		GDREGISTER_CLASS(BoneLagModifier3D);
@@ -87,6 +94,7 @@ void initialize_wgodot_module(ModuleInitializationLevel p_level) {
 #endif
 		GDREGISTER_ABSTRACT_CLASS(ObjectMetadata);
 		GDREGISTER_ABSTRACT_CLASS(WScalarMath);
+		GDREGISTER_ABSTRACT_CLASS(WMetaBodyTracking);
 #ifdef TOOLS_ENABLED
 		GDREGISTER_CLASS(WGPUParticleSnapshot);
 		GDREGISTER_ABSTRACT_CLASS(WResourceReload);

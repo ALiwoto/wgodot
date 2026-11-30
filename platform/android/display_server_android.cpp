@@ -459,8 +459,17 @@ void DisplayServerAndroid::window_set_rect_changed_callback(const Callable &p_ca
 }
 
 void DisplayServerAndroid::window_set_drop_files_callback(const Callable &p_callable, DisplayServerEnums::WindowID p_window) {
-	// Not supported on Android.
+	// wgodot-changes::begin
+	ERR_FAIL_COND(p_window != DisplayServerEnums::MAIN_WINDOW_ID);
+	drop_files_callback = p_callable;
+	// wgodot-changes::end
 }
+
+// wgodot-changes::begin
+void DisplayServerAndroid::drop_files(const Vector<String> &p_files) {
+	_window_callback(drop_files_callback, true, p_files);
+}
+// wgodot-changes::end
 
 template <typename... Args>
 void DisplayServerAndroid::_window_callback(const Callable &p_callable, bool p_deferred, const Args &...p_rest_args) const {

@@ -2,7 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <application>
-        <!-- Allow ADB to run an interpreted XR project directly in development builds. -->
+        <!-- Allow ADB to run interpreted projects directly in development builds. -->
+        <activity android:name=".GodotGame0"
+            android:exported="true"
+            tools:replace="android:exported">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="com.oculus.intent.category.2D" />
+            </intent-filter>
+        </activity>
         <activity android:name=".GodotXRGame"
             android:exported="true"
             tools:replace="android:exported" />

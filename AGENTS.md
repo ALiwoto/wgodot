@@ -2,6 +2,8 @@
 
 Rules:
 
+- **NEVER EVER EVER** use Godot's GDExtension mechanism or propose it as a solution. Its reliance on Godot's reflection system conflicts with WGodot's design goals (and gd2cpp). Native integration must preserve strict typing and avoid reflection-based dispatch and string lookups **as much as possible**.
+
 1. Do changes in a way that they create the least possible conflicts with official Godot, we usually do this by creating entirely new file for our changes, and only do the hook parts from the official godot files.
 
 2. To make sure our changes survive during upstream pull, add this comment to our changes:
