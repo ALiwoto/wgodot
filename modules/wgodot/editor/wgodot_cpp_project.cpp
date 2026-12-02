@@ -13,8 +13,9 @@
 #include "core/string/string_builder.h"
 #include "core/templates/hash_set.h"
 #include "editor/editor_node.h"
-#include "modules/gdscript/gdscript.h"
 
+#include "modules/gdscript/gdscript.h"
+#include "modules/gdscript/gdscript_linter.h"
 #include "modules/gdscript/wgodot_gd/editor/export/export_pass_no_export.h"
 #include "modules/gdscript/wgodot_gd/partial_classes.h"
 
@@ -311,6 +312,7 @@ Error WGodotCppProject::analyze(const PackedStringArray &p_inventory, const Stri
 	resource_dependencies.clear();
 	preloads.clear();
 	diagnostics.clear();
+	warnings.clear();
 	editor_members.clear();
 	String target_error;
 	Error target_result = target.load(p_target, target_error);
@@ -359,6 +361,18 @@ Error WGodotCppProject::analyze(const PackedStringArray &p_inventory, const Stri
 		WGodotCppMemoryProfile::sample("script-analyzed", path);
 		if (parser.is_valid()) {
 			parsers.push_back(parser);
+#ifdef DEBUG_ENABLED
+			GDScriptParser &tree = *parser->get_parser();
+			if (error == OK) {
+				GDScriptLinter linter(tree);
+				error = linter.lint();
+			}
+			for (const GDScriptWarning &warning : tree.get_warnings()) {
+				const auto location = tree.wgodot_source_location(warning.start_line);
+				warnings.push_back(vformat("%s:%d: warning (%s): %s", location.path, location.line,
+						GDScriptWarning::get_name_from_code(warning.code), warning.get_message()));
+			}
+#endif
 		}
 		if (error != OK) {
 			if (parser.is_valid()) {
@@ -401,8 +415,9 @@ const WGodotCppProject::Class *WGodotCppProject::find_class(const GDScriptParser
 
 void WGodotCppProject::cache_dependencies(WGodotCppCache &p_cache) const {
 	for (const auto &parser : parsers) {
+		const Vector<String> parts = WGodotPartialClasses::paths(parser->get_path());
 		PackedStringArray paths;
-		for (const String &part : WGodotPartialClasses::paths(parser->get_path())) {
+		for (const String &part : parts) {
 			if (part != parser->get_path()) {
 				paths.push_back(part);
 			}
@@ -417,13 +432,31 @@ void WGodotCppProject::cache_dependencies(WGodotCppCache &p_cache) const {
 		}
 		paths.sort();
 		p_cache.set_dependencies(parser->get_path(), paths);
+		for (const String &part : parts) {
+			if (part != parser->get_path()) {
+				// A resource may reference any fragment. Its code dependencies
+				// belong to the entire class, including constructors in other parts.
+				PackedStringArray dependencies;
+				dependencies.push_back(parser->get_path());
+				p_cache.set_dependencies(part, dependencies);
+			}
+		}
 		if (p_cache.is_checking_scripts()) {
 			continue;
 		}
 		ResourceLayout layout;
 		const auto *source = export_project.get_source(parser->get_path());
-		if (source && WGodotPartialClasses::paths(parser->get_path()).size() <= 1 && layout.walk(parser->get_parser()->get_tree())) {
-			p_cache.set_resource_signature(parser->get_path(), layout.signature(source->get_text()), layout.get_dependencies(parser->get_path()));
+		if (source && layout.walk(parser->get_parser()->get_tree())) {
+			// ExportSource and the AST share the composed source/line numbers.
+			// Compute once, then share the construction signature across aliases.
+			const String signature = layout.signature(source->get_text());
+			const PackedStringArray dependencies = layout.get_dependencies(parser->get_path());
+			p_cache.set_resource_signature(parser->get_path(), signature, dependencies);
+			for (const String &part : parts) {
+				if (part != parser->get_path()) {
+					p_cache.set_resource_signature(part, signature, dependencies);
+				}
+			}
 		}
 	}
 }
@@ -462,6 +495,8 @@ Dictionary WGodotCppProject::describe() const {
 	}
 	result["preloads"] = preload_list;
 	result["diagnostics"] = diagnostics;
+	result["warnings"] = warnings;
+	result["warning_count"] = warnings.size();
 	Array class_list;
 	for (const Class &entry : classes) {
 		Dictionary description;

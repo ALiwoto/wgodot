@@ -195,6 +195,10 @@ int WGodotCppExporter::run(const Vector<String> &p_arguments) {
 			return status_result != 0 ? status_result : 1;
 		}
 	}
+	const PackedStringArray warnings = response.get("warnings", PackedStringArray());
+	for (const String &warning : warnings) {
+		print_line(warning);
+	}
 	const PackedStringArray diagnostics = response.get("diagnostics", PackedStringArray());
 	for (const String &diagnostic : diagnostics) {
 		print_error(diagnostic);
@@ -389,11 +393,13 @@ Dictionary WGodotCppExporter::execute(const Dictionary &p_options) {
 		messages.push_back(vformat("%d more diagnostics in %s", diagnostics.size() - 30, output.path_join("cpp-export-report.json")));
 	}
 	response["diagnostics"] = messages;
+	response["warnings"] = project.get_warnings();
+	response["warning_count"] = project.get_warnings().size();
 	response["ok"] = write_error == OK && result == OK;
 	if (write_error != OK || result != OK) {
 		response["message"] = vformat("C++ export failed: %s", error_names[result != OK ? result : write_error]);
 	} else {
-		response["message"] = vformat("C++ %s: %d classes. Output: %s", analyze_only ? "analysis complete" : "export complete", project.get_classes().size(), output);
+		response["message"] = vformat("C++ %s: %d classes, %d warnings. Output: %s", analyze_only ? "analysis complete" : "export complete", project.get_classes().size(), project.get_warnings().size(), output);
 	}
 	return response;
 }

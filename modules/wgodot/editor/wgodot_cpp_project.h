@@ -43,6 +43,7 @@ private:
 	Vector<String> resource_dependencies;
 	Vector<Preload> preloads;
 	Vector<String> diagnostics;
+	Vector<String> warnings;
 	HashMap<String, HashSet<StringName>> editor_members;
 
 	Error prepare_sources(const Vector<String> &p_scripts);
@@ -66,6 +67,7 @@ public:
 	GDScriptParser *find_parser(const String &p_script_path) const;
 	GDScriptAnalyzer *find_analyzer(const String &p_script_path) const;
 	const Vector<String> &get_diagnostics() const { return diagnostics; }
+	const Vector<String> &get_warnings() const { return warnings; }
 	Dictionary describe() const;
 	void cache_dependencies(WGodotCppCache &p_cache) const;
 };
