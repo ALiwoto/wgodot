@@ -215,6 +215,28 @@ Error PacketPeerKCP::poll(int p_max_datagrams) {
 	return last_error;
 }
 
+Error PacketPeerKCP::flush() {
+	if (!kcp) {
+		return ERR_UNCONFIGURED;
+	}
+	if (last_error != OK) {
+		return last_error;
+	}
+	const uint32_t now = uint32_t(OS::get_singleton()->get_ticks_msec());
+	if (!kcp->updated) {
+		ikcp_update(kcp, now);
+	} else {
+		// Send a completed application batch without waiting for the timer.
+		// Keep the regular retransmission schedule and KCP's window limits.
+		kcp->current = now;
+		ikcp_flush(kcp);
+	}
+	if (kcp->state == UINT32_MAX) {
+		last_error = ERR_TIMEOUT;
+	}
+	return last_error;
+}
+
 Error PacketPeerKCP::put_packet(const uint8_t *p_buffer, int p_buffer_size) {
 	if (!kcp) {
 		return ERR_UNCONFIGURED;
@@ -343,6 +365,7 @@ void PacketPeerKCP::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("start", "transport", "conversation", "mtu", "send_window", "receive_window", "max_pending_segments"), &PacketPeerKCP::start, DEFVAL(0), DEFVAL(128), DEFVAL(128), DEFVAL(1024));
 	ClassDB::bind_method(D_METHOD("set_timing", "no_delay", "interval", "fast_resend", "congestion_control"), &PacketPeerKCP::set_timing, DEFVAL(20), DEFVAL(2), DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("poll", "max_datagrams"), &PacketPeerKCP::poll, DEFVAL(64));
+	ClassDB::bind_method(D_METHOD("flush"), &PacketPeerKCP::flush);
 	ClassDB::bind_method(D_METHOD("input_packet", "packet"), &PacketPeerKCP::input_packet);
 	ClassDB::bind_method(D_METHOD("close"), &PacketPeerKCP::close);
 	ClassDB::bind_method(D_METHOD("is_active"), &PacketPeerKCP::is_active);

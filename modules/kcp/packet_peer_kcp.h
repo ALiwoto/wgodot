@@ -30,6 +30,7 @@ public:
 			int p_send_window = 128, int p_receive_window = 128, int p_max_pending_segments = 1024);
 	Error set_timing(bool p_no_delay, int p_interval = 20, int p_fast_resend = 2, bool p_congestion_control = true);
 	Error poll(int p_max_datagrams = 64);
+	Error flush();
 	Error input_packet(const PackedByteArray &p_packet);
 	void close();
 	bool is_active() const;
