@@ -241,6 +241,10 @@ bool GDScriptParser::wgodot_readonly_annotation(AnnotationNode *p_annotation, No
 	(void)p_class;
 	if (p_target && p_target->type == Node::FUNCTION) {
 		FunctionNode *function = static_cast<FunctionNode *>(p_target);
+		if (function->is_static) {
+			push_error("@readonly cannot be applied to a static method: static methods have no self to protect.", p_annotation);
+			return false;
+		}
 		if (function->wgodot_readonly) {
 			push_error("@readonly can only be applied once to a method.", p_annotation);
 			return false;
@@ -250,7 +254,7 @@ bool GDScriptParser::wgodot_readonly_annotation(AnnotationNode *p_annotation, No
 	}
 
 	if (p_target == nullptr || p_target->type != Node::VARIABLE) {
-		push_error(R"("@readonly" annotation can only be applied to variables.)", p_annotation);
+		push_error(R"("@readonly" annotation can only be applied to variables or instance methods.)", p_annotation);
 		return false;
 	}
 

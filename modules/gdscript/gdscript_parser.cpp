@@ -432,7 +432,12 @@ void GDScriptParser::make_completion_context(CompletionType p_type, Node *p_node
 		return;
 	}
 	if (previous.cursor_place != GDScriptTokenizerText::CURSOR_MIDDLE && previous.cursor_place != GDScriptTokenizerText::CURSOR_END && current.cursor_place == GDScriptTokenizerText::CURSOR_NONE) {
-		return;
+		// wgodot-changes::begin
+		// Multiline mode discards blank lines, which can still contain an initializer cursor.
+		if (!wgodot_is_construction_completion_gap(p_type)) {
+			return;
+		}
+		// wgodot-changes::end
 	}
 	CompletionContext context;
 	context.type = p_type;

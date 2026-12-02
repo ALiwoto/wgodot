@@ -35,6 +35,7 @@
 #include "gdscript_tokenizer.h"
 #include "gdscript_utility_functions.h"
 // wgodot-changes::begin
+#include "wgodot_gd/editor/construction_completion.h"
 #include "wgodot_gd/editor/interface_completion.h"
 #include "wgodot_stdlib.h"
 // wgodot-changes::end
@@ -3554,6 +3555,25 @@ static void _find_call_arguments(GDScriptParser::CompletionContext &p_context, c
 	bool is_function = false;
 
 	switch (completion_context.type) {
+		// wgodot-changes::begin
+		case GDScriptParser::COMPLETION_WGODOT_CONSTRUCTION_FIELD:
+		case GDScriptParser::COMPLETION_WGODOT_CONSTRUCTION_VALUE: {
+			if (completion_context.type == GDScriptParser::COMPLETION_WGODOT_CONSTRUCTION_VALUE) {
+				_find_identifiers(completion_context, false, true, options, 0);
+			}
+			WGodotGDScriptEditor::complete_construction(completion_context, p_code,
+					[](const GDScriptParser::CompletionContext &p_context, const GDScriptParser::ExpressionNode *p_expression, GDScriptParser::DataType &r_type) {
+						GDScriptParser::CompletionContext context = p_context;
+						GDScriptCompletionIdentifier identifier;
+						if (!_guess_expression_type(context, p_expression, identifier)) {
+							return false;
+						}
+						r_type = identifier.type;
+						return true;
+					}, options);
+			r_forced = true;
+		} break;
+		// wgodot-changes::end
 		case GDScriptParser::COMPLETION_NONE:
 		case GDScriptParser::COMPLETION_DECLARATION:
 			break;

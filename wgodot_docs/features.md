@@ -35,9 +35,12 @@ Limits a variable or function to the current class/file.
 
 Limits a variable or function to the current class and child classes.
 
-### readonly
+### @readonly
 
-Forces a class field to either be assigned inline or at class constructor (_init).
+On a variable, restricts assignment to initialization. On an instance method,
+protects direct `self` state from mutation and permits calls through an immutable
+receiver. Static methods reject it because they have no `self`.
+See [immutability](./gd_immutable.md) for the shallow method contract and examples.
 
 ### @static_class
 

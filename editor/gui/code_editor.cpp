@@ -2098,6 +2098,9 @@ CodeTextEditor::CodeTextEditor() {
 	text_editor->connect(SceneStringName(text_changed), callable_mp(this, &CodeTextEditor::_text_changed));
 	text_editor->connect("code_completion_requested", callable_mp(this, &CodeTextEditor::_complete_request));
 	TypedArray<String> cs = { ".", ",", "(", "=", "$", "@", "\"", "\'" };
+	// wgodot-changes::begin
+	cs.push_back(":"); // Continue from a construction field to its value.
+	// wgodot-changes::end
 	text_editor->set_code_completion_prefixes(cs);
 	idle->connect("timeout", callable_mp(this, &CodeTextEditor::_text_changed_idle_timeout));
 

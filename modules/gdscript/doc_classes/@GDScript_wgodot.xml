@@ -115,8 +115,10 @@
 		<annotation name="@readonly">
 			<return type="void" />
 			<description>
-				Marks the following variable as assignable only during initialization.
+				Marks a variable as assignable only during initialization, or an instance method as not modifying its receiver.
 				Local variables marked [annotation @readonly] must be assigned where they are declared. Class fields marked [annotation @readonly] can be assigned where they are declared or inside the class initializer, but cannot be reassigned later.
+				On an instance method, prevents writes to direct [code]self[/code] fields, calls to mutating receiver methods, and publishing or aliasing the protected receiver. Such methods can be called through an [code]@immutable[/code] receiver. Static methods reject this annotation because they have no [code]self[/code].
+				This is a shallow, compile-time contract: an unqualified mutable child object can still be changed. Use [code]@immutable[/code] on child references that also need protection. Local variables and fresh result objects can be modified normally; [annotation @readonly] does not imply an immutable return value or a side-effect-free method.
 				[codeblock]
 				@readonly
 				var id := 0
@@ -124,6 +126,10 @@
 				func example() -> void:
 					@readonly
 					var label := "ready"
+
+				@readonly
+				func get_id() -> int:
+					return self.id
 				[/codeblock]
 			</description>
 		</annotation>

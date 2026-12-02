@@ -2709,9 +2709,12 @@ void CodeEdit::confirm_code_completion(bool p_replace) {
 	end_complex_operation();
 
 	cancel_code_completion();
-	if (code_completion_prefixes.has(caret_last_completion_char)) {
+	// wgodot-changes::begin
+	// request_code_completion also recognizes a prefix followed by one space.
+	if (code_completion_prefixes.has(caret_last_completion_char) || caret_last_completion_char == ' ') {
 		request_code_completion();
 	}
+	// wgodot-changes::end
 }
 
 void CodeEdit::cancel_code_completion() {
@@ -3999,10 +4002,13 @@ void CodeEdit::_filter_code_completion_candidates_impl() {
 		prev_is_prefix = true;
 	}
 
-	if (!prev_is_word && string_to_complete.is_empty() && (cofs == 0 || !prev_is_prefix)) {
+	// wgodot-changes::begin
+	// A language can explicitly offer candidates at an empty position (e.g. an initializer).
+	if (!code_completion_forced && !prev_is_word && string_to_complete.is_empty() && (cofs == 0 || !prev_is_prefix)) {
 		cancel_code_completion();
 		return;
 	}
+	// wgodot-changes::end
 
 	/* Filter Options. */
 	/* For now handle only traditional quoted strings. */

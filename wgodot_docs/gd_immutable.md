@@ -12,7 +12,7 @@ guarantee that an entire object graph is safe for concurrent mutation.
 | `@data_class` | Restricted data-object construction; inherited by every subclass. |
 | `@immutable` | Cannot mutate the referenced object/container through this reference. The binding may be reassigned. |
 | `@readonly` on a variable | Cannot reassign the binding under the existing readonly-variable rules. Does not freeze the referenced object. |
-| `@readonly` on a method | Cannot change direct receiver state, call mutating receiver methods, or publish/alias the protected receiver. |
+| `@readonly` on an instance method | Cannot change direct receiver state, call mutating receiver methods, or publish/alias the protected receiver. Static methods reject it. |
 | `@immutable_return` | Returns an immutable reference; receiving declarations must retain that qualifier. |
 | `@immutable_clone` | Returns a fresh, unpublished instance of its own data class; the caller can choose mutable or immutable. |
 
@@ -45,6 +45,11 @@ func _to_string() -> String:
 Every script `_to_string()` override must explicitly have `@readonly`, including
 overrides on behavioral classes. Implicit conversion through `str`/printing can
 invoke it. The body receives the same shallow checks as other readonly methods.
+
+Use `@readonly` on instance methods that leave `self` unchanged, including queries
+and copy methods. Locals and fresh result objects remain mutable. Static functions
+have no `self`, so annotating them is an error; this annotation is not a general
+purity guarantee or an immutable-return contract.
 
 ```gdscript
 @immutable

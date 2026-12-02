@@ -153,9 +153,16 @@ protected:
 			case Parser::Node::DICTIONARY:
 				signature.push_back(static_cast<const Parser::DictionaryNode *>(p_node)->elements.size());
 				break;
-			case Parser::Node::CALL:
-				signature.push_back(static_cast<const Parser::CallNode *>(p_node)->arguments.size());
-				break;
+			case Parser::Node::CALL: {
+				const auto *call = static_cast<const Parser::CallNode *>(p_node);
+				signature.push_back(call->arguments.size());
+				signature.push_back(call->wgodot_has_field_initializers);
+				signature.push_back(call->wgodot_field_initializers.size());
+				if (call->wgodot_has_field_initializers) {
+					const auto *callee = static_cast<const Parser::SubscriptNode *>(call->callee);
+					construction_types.insert(source.position(callee->base->end_line, callee->base->end_column));
+				}
+			} break;
 			case Parser::Node::BINARY_OPERATOR:
 				signature.push_back(static_cast<const Parser::BinaryOpNode *>(p_node)->operation);
 				break;
@@ -177,6 +184,7 @@ protected:
 public:
 	Vector<int> signature;
 	HashSet<int> suite_starts;
+	HashSet<int> construction_types;
 	Vector<Vector2i> node_paths;
 
 	explicit SyntaxInfo(const Source &p_source) :
@@ -432,6 +440,10 @@ class Layout {
 	const SyntaxInfo &syntax;
 	Documents docs;
 
+	bool is_construction(int p_open, int p_previous) const {
+		return source.tokens[p_open].type == Token::BRACE_OPEN && p_previous >= 0 && syntax.construction_types.has(source.tokens[p_previous].end);
+	}
+
 	// Read a primary and its call/attribute/index trailers. Only dots following
 	// a call start new segments, so qualified names and subscripts stay together.
 	int find_call_chain(int p_begin, int p_end, Vector<int> &r_segments) const {
@@ -450,7 +462,7 @@ class Layout {
 		bool after_call = false;
 		while (next < p_end) {
 			const Lexeme &token = source.tokens[next];
-			if ((token.type == Token::PARENTHESIS_OPEN || token.type == Token::BRACKET_OPEN) && token.matching > next && token.matching < p_end) {
+			if ((token.type == Token::PARENTHESIS_OPEN || token.type == Token::BRACKET_OPEN || is_construction(next, next - 1)) && token.matching > next && token.matching < p_end) {
 				if (token.type == Token::PARENTHESIS_OPEN) {
 					calls++;
 					after_call = true;
@@ -494,6 +506,9 @@ class Layout {
 		const int type = current.type;
 		const int before = previous.type;
 		if (current.node_path && previous.node_path) {
+			return false;
+		}
+		if (is_construction(p_index, p_previous)) {
 			return false;
 		}
 		if (type == Token::COLON && p_index + 1 < source.tokens.size() && source.tokens[p_index + 1].type == Token::EQUAL) {
@@ -664,7 +679,7 @@ class Layout {
 		group.push_back(docs.indent(docs.concat(body)));
 		group.push_back(docs.line(true));
 		group.push_back(docs.text(source.tokens[p_close].text));
-		return docs.group(docs.concat(group), enum_body || has_comment || trailing_comma);
+		return docs.group(docs.concat(group), is_construction(p_open, p_previous) || enum_body || has_comment || trailing_comma);
 	}
 
 	int expression(int p_begin, int p_end) {

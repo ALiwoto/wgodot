@@ -520,6 +520,33 @@ Rename operates only on semantic GDScript references in project `.gd` files. It 
 
 ## GDScript check
 
+Strongly prefer `Type{field: value}.new()` when constructing or copying objects,
+instead of creating `result` and repeating `result.field = value` assignments:
+
+```gdscript
+var result := State{
+	id: source.id,
+	values: source.values.duplicate(),
+}.new()
+result.set_flag(Flag.Visible, true)
+return result
+```
+
+Return the initializer directly when no follow-up operations are needed. Preserve
+required independent copies and immutable sharing. Keep mutating method calls
+after construction; prefer chaining setters that return the receiver. A setter
+may return `self` to support chaining when that fits its API and callers.
+Construction fields are supplied before remaining defaults and `_init`, so retain
+post-construction assignments when that ordering is required. `wg format` expands
+these initializers into one field per line with trailing commas.
+Use `wg format <path> --diff` to preview without writing.
+
+Strongly prefer `@readonly` on instance methods that do not modify data on `self`,
+including getters, predicates and copy methods. Mark receiver helpers accordingly;
+do not weaken their checks to make an annotation pass. Static methods must not use
+it: they have no `self`. This is a shallow receiver contract, not general purity;
+fresh result objects remain mutable and returned references need their own contract.
+
 For data definitions and shared resource/container values, read
 [GDScript immutability](../gd_immutable.md) for `@data_class`, `@immutable`,
 readonly methods, qualified parameters/results, and `Type{field: value}.new()`

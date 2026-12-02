@@ -1481,6 +1481,8 @@ public:
 		COMPLETION_TYPE_NAME_OR_VOID, // Same as TYPE_NAME, but allows void (in function return type).
 		// wgodot-changes::begin
 		COMPLETION_WGODOT_INTERFACE_TYPE, // Type after implements.
+		COMPLETION_WGODOT_CONSTRUCTION_FIELD, // Remaining fields in Type{ field: value }.new().
+		COMPLETION_WGODOT_CONSTRUCTION_VALUE, // A field's initial expression, with copy-source suggestions.
 		// wgodot-changes::end
 	};
 
@@ -1748,6 +1750,7 @@ private:
 	EnumNode *parse_enum(bool p_is_static);
 	ParameterNode *parse_parameter();
 	ExpressionNode *wgodot_parse_field_initializers(ExpressionNode *p_previous_operand, bool p_can_assign);
+	bool wgodot_is_construction_completion_gap(CompletionType p_type) const;
 	FunctionNode *parse_function(bool p_is_static);
 	bool parse_function_signature(FunctionNode *p_function, SuiteNode *p_body, const String &p_type, int p_signature_start);
 	SuiteNode *parse_suite(const String &p_context, SuiteNode *p_suite = nullptr, bool p_for_lambda = false);
