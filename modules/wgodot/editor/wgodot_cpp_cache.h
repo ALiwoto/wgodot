@@ -8,6 +8,8 @@
 // Export-time dependency and artifact cache. Never serialized into the game.
 // Entries describe generator inputs/contributions, not a second copy of C++.
 class WGodotCppCache {
+	bool checking_scripts = false;
+	String cache_file;
 	String directory;
 	String identity;
 	Dictionary named_types;
@@ -34,7 +36,9 @@ class WGodotCppCache {
 	void prepare_dependencies();
 
 public:
-	Error open(const String &p_directory, const String &p_target, bool p_trace, int p_jobs);
+	Error open(const String &p_directory, const String &p_target, bool p_trace, int p_jobs, bool p_checking_scripts = false);
+	bool is_checking_scripts() const { return checking_scripts; }
+	const PackedStringArray &get_inventory() const { return inventory; }
 	bool up_to_date();
 	void track(const String &p_path);
 	void set_dependencies(const String &p_path, const PackedStringArray &p_dependencies);

@@ -45,7 +45,6 @@ private:
 	Vector<String> diagnostics;
 	HashMap<String, HashSet<StringName>> editor_members;
 
-	Error collect_scripts(const String &p_directory, Vector<String> &r_scripts);
 	Error prepare_sources(const Vector<String> &p_scripts);
 	Error prepare_editor_only();
 	void collect_classes(const String &p_script_path, GDScriptParser::ClassNode *p_class);
@@ -56,7 +55,7 @@ public:
 	WGodotCppProject(const WGodotCppProject &) = delete;
 	WGodotCppProject &operator=(const WGodotCppProject &) = delete;
 
-	Error analyze(const String &p_target = "client", int p_jobs = -1, bool p_refresh_classes = true);
+	Error analyze(const PackedStringArray &p_inventory, const String &p_target = "client", int p_jobs = -1);
 	static Error refresh_script_classes(const PackedStringArray &p_paths);
 	const WGodotExportTarget &get_target() const { return target; }
 	bool is_editor_member(const GDScriptParser::ClassNode *p_class, const StringName &p_member) const;

@@ -22,6 +22,8 @@ constexpr const char *CACHE_FILE = ".gd2cpp-cache.bin";
 // cache serialization changes can make previously generated output invalid.
 // Unrelated engine rebuilds must preserve the incremental export cache.
 constexpr const char *CACHE_VERSION = "gd2cpp-v7";
+constexpr const char *CHECK_CACHE_FILE = ".gd2cpp-check-cache.bin";
+constexpr const char *CHECK_CACHE_VERSION = "script-lowering-v1";
 // Dependency extraction has a separate lifetime from native code generation.
 constexpr const char *DEPENDENCY_CACHE_VERSION = "resource-dependencies-v1";
 // Construction/dependency-policy changes refresh resource units once, without
@@ -93,14 +95,16 @@ Error WGodotCppCache::scan(const String &p_directory) {
 	return OK;
 }
 
-Error WGodotCppCache::open(const String &p_directory, const String &p_target, bool p_trace, int p_jobs) {
+Error WGodotCppCache::open(const String &p_directory, const String &p_target, bool p_trace, int p_jobs, bool p_checking_scripts) {
 	directory = p_directory;
 	jobs = p_jobs;
-	identity = (String(CACHE_VERSION) + "\n" + p_target + "\n" + itos(p_trace) + "\n" + itos(bool(GLOBAL_GET("wgodot/gdscript/enforce_resource_paths"))) + "\n" +
+	checking_scripts = p_checking_scripts;
+	cache_file = checking_scripts ? CHECK_CACHE_FILE : CACHE_FILE;
+	identity = (String(CACHE_VERSION) + (checking_scripts ? String("\n") + CHECK_CACHE_VERSION : String()) + "\n" + p_target + "\n" + itos(p_trace) + "\n" + itos(bool(GLOBAL_GET("wgodot/gdscript/enforce_resource_paths"))) + "\n" +
 			ProjectSettings::get_singleton()->get_resource_path() + "\n" + digest("res://project.godot") + "\n" +
 			digest("res://override.cfg") + "\n" + digest("res://wgodot_targets.cfg") + "\n" + digest("res://export_presets.cfg"))
 					   .sha256_text();
-	const String path = directory.path_join(CACHE_FILE);
+	const String path = directory.path_join(cache_file);
 	uint64_t phase_started = OS::get_singleton()->get_ticks_msec();
 	if (FileAccess::exists(path)) {
 		const Ref<FileAccess> file = FileAccess::open(path, FileAccess::READ);
@@ -128,6 +132,15 @@ Error WGodotCppCache::open(const String &p_directory, const String &p_target, bo
 		named_types[String(name)] = ScriptServer::get_global_class_path(name) + "\n" + String(ScriptServer::get_global_class_base(name));
 	}
 	types_changed = named_types != Dictionary(previous.get("named_types", Dictionary()));
+	if (checking_scripts) {
+		compatible &= !types_changed;
+		// Sample revisions before analysis reads source. Resource types are checked
+		// separately; lowering only observes their identities and declared types,
+		// not their contents or the recursively referenced catalog payloads.
+		for (const String &input : inventory) {
+			digest(input);
+		}
+	}
 	return OK;
 }
 
@@ -253,10 +266,10 @@ void WGodotCppCache::track(const String &p_path) {
 		}
 		if (const auto *prepared = prepared_dependencies.getptr(path)) {
 			dependencies = *prepared;
-		} else if (!uid && current != "<missing>" && ext != "gd" && ext != "import" && ResourceLoader::get_resource_type(path) != String()) {
+		} else if (!checking_scripts && !uid && current != "<missing>" && ext != "gd" && ext != "import" && ResourceLoader::get_resource_type(path) != String()) {
 			resource_dependencies(path, dependencies);
 		}
-		if (!uid && current != "<missing>" && ext == "import") {
+		if (!checking_scripts && !uid && current != "<missing>" && ext == "import") {
 			Ref<ConfigFile> config;
 			config.instantiate();
 			const Error error = config->load(path);
@@ -274,7 +287,7 @@ void WGodotCppCache::track(const String &p_path) {
 				ERR_PRINT("Cannot read native export dependency settings " + path + ": " + error_names[error]);
 			}
 		}
-		if (!uid && FileAccess::exists(path + ".import")) {
+		if (!checking_scripts && !uid && FileAccess::exists(path + ".import")) {
 			dependencies.push_back(path + ".import");
 		}
 	}
@@ -437,10 +450,12 @@ Dictionary WGodotCppCache::reuse(const String &p_key, const String &p_context) {
 		}
 	}
 	const Dictionary payload = entry["payload"];
-	const Dictionary files = payload["files"];
-	for (const KeyValue<Variant, Variant> &file : files) {
-		if (!output_matches(file.key, file.value)) {
-			return Dictionary();
+	if (!checking_scripts) {
+		const Dictionary files = payload["files"];
+		for (const KeyValue<Variant, Variant> &file : files) {
+			if (!output_matches(file.key, file.value)) {
+				return Dictionary();
+			}
 		}
 	}
 	units[p_key] = entry;
@@ -468,16 +483,20 @@ Error WGodotCppCache::commit(const HashMap<String, String> &p_files, int p_class
 		const Dictionary entry = input.value;
 		const String actual = input_digest(path);
 		if (actual.is_empty() || actual != String(entry["digest"])) {
-			DirAccess::remove_absolute(directory.path_join("main_game.json"));
-			ERR_FAIL_V_MSG(ERR_BUSY, "Native export input changed during generation; run export again: " + path);
+			if (!checking_scripts) {
+				DirAccess::remove_absolute(directory.path_join("main_game.json"));
+			}
+			ERR_FAIL_V_MSG(ERR_BUSY, "Native input changed during analysis/generation; run the command again: " + path);
 		}
 	}
 	Dictionary outputs;
-	for (const auto &file : p_files) {
-		outputs[file.key] = file_stamp(directory.path_join(file.key), file.value);
+	if (!checking_scripts) {
+		for (const auto &file : p_files) {
+			outputs[file.key] = file_stamp(directory.path_join(file.key), file.value);
+		}
+		const String manifest = directory.path_join("main_game.json");
+		outputs["main_game.json"] = file_stamp(manifest, FileAccess::get_sha256(manifest));
 	}
-	const String manifest = directory.path_join("main_game.json");
-	outputs["main_game.json"] = file_stamp(manifest, FileAccess::get_sha256(manifest));
 	Dictionary state;
 	state["identity"] = identity;
 	state["named_types"] = named_types;
@@ -487,7 +506,8 @@ Error WGodotCppCache::commit(const HashMap<String, String> &p_files, int p_class
 	state["outputs"] = outputs;
 	state["class_count"] = p_class_count;
 	state["resource_dependencies_version"] = RESOURCE_DEPENDENCIES_VERSION;
-	const String temporary = directory.path_join(String(CACHE_FILE) + ".tmp");
+	RETURN_IF_ERROR(DirAccess::make_dir_recursive_absolute(directory));
+	const String temporary = directory.path_join(cache_file + ".tmp");
 	Error error;
 	Ref<FileAccess> file = FileAccess::open(temporary, FileAccess::WRITE, &error);
 	RETURN_IF_ERROR(error);
@@ -495,5 +515,5 @@ Error WGodotCppCache::commit(const HashMap<String, String> &p_files, int p_class
 	file->flush();
 	RETURN_IF_ERROR(file->get_error());
 	file.unref();
-	return DirAccess::rename_absolute(temporary, directory.path_join(CACHE_FILE));
+	return DirAccess::rename_absolute(temporary, directory.path_join(cache_file));
 }

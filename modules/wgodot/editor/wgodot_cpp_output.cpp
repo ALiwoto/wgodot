@@ -15,6 +15,7 @@ WGodotCppEmitter::WGodotCppEmitter(const WGodotCppEmitter &p_parent) :
 		inherited_classes(p_parent.inherited_classes), preload_indices(p_parent.preload_indices), preloads(p_parent.preloads),
 		container_constant_owners(p_parent.container_constant_owners), class_container_constants(p_parent.class_container_constants),
 		class_lifecycles(p_parent.class_lifecycles) {
+	checking_scripts = p_parent.checking_scripts;
 	classes_by_name = p_parent.classes_by_name;
 	used_container_constants = p_parent.used_container_constants;
 }
@@ -31,6 +32,11 @@ WGodotCppEmitter::~WGodotCppEmitter() {
 }
 
 void WGodotCppEmitter::store_file(const String &p_name, const String &p_contents) {
+	if (checking_scripts) {
+		// Retain only emitted identities for dependency discovery and deduplication.
+		files.insert(p_name, String());
+		return;
+	}
 	if (output_error != OK) {
 		return;
 	}

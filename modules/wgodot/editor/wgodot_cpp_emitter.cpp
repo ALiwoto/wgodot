@@ -625,13 +625,7 @@ String WGodotCppEmitter::leaf_expression(const Parser::ExpressionNode *p_express
 	}
 }
 
-Error WGodotCppEmitter::generate(const String &p_directory, int p_jobs, WGodotCppCache *p_cache) {
-	jobs = p_jobs;
-	cache = p_cache;
-	staging_directory = p_directory.path_join(".wgodot-cpp-" + itos(OS::get_singleton()->get_process_id()) + "-" + itos(OS::get_singleton()->get_ticks_usec()));
-	RETURN_IF_ERROR(DirAccess::make_dir_recursive_absolute(staging_directory));
-	owns_staging_directory = true;
-	WGodotGDScriptExportTransform::ExportAnalysis::Scope scope(*project.export_analysis);
+Error WGodotCppEmitter::generate_scripts() {
 	files.clear();
 	animation_property_paths.clear();
 	reflection_default_classes.clear();
@@ -681,6 +675,25 @@ Error WGodotCppEmitter::generate(const String &p_directory, int p_jobs, WGodotCp
 		return output_error != OK ? output_error : ERR_UNAVAILABLE;
 	}
 	WGodotCppMemoryProfile::sample("scripts-emitted");
+	return OK;
+}
+
+Error WGodotCppEmitter::check_scripts(WGodotCppCache &p_cache) {
+	checking_scripts = true;
+	cache = &p_cache;
+	WGodotGDScriptExportTransform::ExportAnalysis::Scope scope(*project.export_analysis);
+	return generate_scripts();
+}
+
+Error WGodotCppEmitter::generate(const String &p_directory, int p_jobs, WGodotCppCache *p_cache) {
+	checking_scripts = false;
+	jobs = p_jobs;
+	cache = p_cache;
+	staging_directory = p_directory.path_join(".wgodot-cpp-" + itos(OS::get_singleton()->get_process_id()) + "-" + itos(OS::get_singleton()->get_ticks_usec()));
+	RETURN_IF_ERROR(DirAccess::make_dir_recursive_absolute(staging_directory));
+	owns_staging_directory = true;
+	WGodotGDScriptExportTransform::ExportAnalysis::Scope scope(*project.export_analysis);
+	RETURN_IF_ERROR(generate_scripts());
 	emit_resources();
 	WGodotCppMemoryProfile::sample("resources-emitted");
 	emit_animation_bindings();

@@ -264,6 +264,12 @@ Dictionary WGodotCppExporter::execute(const Dictionary &p_options) {
 	const int jobs = int64_t(requested_jobs) == 0 ? available_jobs : MIN(int64_t(requested_jobs), available_jobs);
 	ExportErrors engine_errors;
 	WGodotCppCache cache;
+	if (analyze_only) {
+		const Error cache_error = cache.open(output, p_options.get("target", "client"), trace_enabled, jobs, true);
+		if (cache_error != OK) {
+			return engine_errors.failure_response("Cannot inspect native check inputs: " + String(error_names[cache_error]));
+		}
+	}
 	if (!analyze_only) {
 		const uint64_t cache_started = OS::get_singleton()->get_ticks_msec();
 		print_line("Checking native generation cache...");
@@ -292,7 +298,7 @@ Dictionary WGodotCppExporter::execute(const Dictionary &p_options) {
 	WGodotCppProject project;
 	uint64_t started = OS::get_singleton()->get_ticks_msec();
 	print_line("Analyzing native scripts...");
-	Error result = project.analyze(p_options.get("target", "client"), jobs, analyze_only);
+	Error result = project.analyze(cache.get_inventory(), p_options.get("target", "client"), jobs);
 	if (result == OK && engine_errors.any()) {
 		result = ERR_COMPILATION_FAILED;
 	}
@@ -310,6 +316,18 @@ Dictionary WGodotCppExporter::execute(const Dictionary &p_options) {
 		result = WGodotResourceSyntax::check_project(types, project.get_target(), diagnostics);
 	}
 	bool output_started = false;
+	if (result == OK && analyze_only) {
+		WGodotCppEmitter emitter(project, trace_enabled);
+		started = OS::get_singleton()->get_ticks_msec();
+		print_line("Validating native script lowering...");
+		project.cache_dependencies(cache);
+		result = emitter.check_scripts(cache);
+		diagnostics.append_array(emitter.get_diagnostics());
+		if (result == OK && !engine_errors.any()) {
+			result = cache.commit(HashMap<String, String>(), project.get_classes().size());
+		}
+		print_line(vformat("Native lowering check: %d ms", OS::get_singleton()->get_ticks_msec() - started));
+	}
 	if (result == OK && !analyze_only) {
 		project.cache_dependencies(cache);
 		if (engine_errors.any()) {

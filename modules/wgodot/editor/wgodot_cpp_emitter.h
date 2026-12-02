@@ -39,6 +39,8 @@ class WGodotCppEmitter {
 	bool restore_contribution(const Dictionary &p_payload);
 	void clear_contribution();
 	void emit_class_uncached(const WGodotCppProject::Class &p_class);
+	bool checking_scripts = false;
+	Error generate_scripts();
 	void emit_record(const WGodotCppProject::Class &p_class);
 	void emit_serialization(const WGodotCppProject::Class &p_class, String &r_declaration, String &r_definitions);
 	void emit_resource_codecs();
@@ -272,6 +274,7 @@ class WGodotCppEmitter {
 public:
 	explicit WGodotCppEmitter(const WGodotCppProject &p_project, bool p_trace_enabled = false);
 	~WGodotCppEmitter();
+	Error check_scripts(WGodotCppCache &p_cache);
 	Error generate(const String &p_directory, int p_jobs = 1, WGodotCppCache *p_cache = nullptr);
 	Error write(const String &p_directory) const;
 	const Vector<String> &get_diagnostics() const { return diagnostics; }

@@ -297,7 +297,7 @@ void print_cli_help() {
 	print_line("  check [--standalone]              Check GDScript and scene/resource syntax; use the editor when available, otherwise check saved files locally without importing assets.");
 	print_line("    --standalone                     Check saved files directly, without editor discovery.");
 	print_line("    --errors-limit <number>           Stop project checking at this many errors (default: 100).");
-	print_line("    --native [--target client|server] [--jobs N] Check native source types without an editor, resource generation or C++ compilation.");
+	print_line("    --native [--target client|server] [--jobs N] Check native source types and C++ lowering without an editor, resource generation or C++ compilation.");
 	print_line("  format [paths...] [options]       Format GDScript using the running editor (--check, --diff).");
 	print_line("  help                              Show this help.");
 }

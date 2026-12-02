@@ -49,7 +49,10 @@ Vector<const Parser::ExpressionNode *> WGodotCppAsync::children(const Parser::Ex
 				add(argument);
 			}
 			if (node->get_callee_type() == Parser::Node::SUBSCRIPT) {
-				add(static_cast<const Parser::SubscriptNode *>(node->callee)->base);
+				const auto *base = static_cast<const Parser::SubscriptNode *>(node->callee)->base;
+				if (!base->type_constraint.is_meta_type) {
+					add(base);
+				}
 			}
 			for (const auto &field : node->wgodot_field_initializers) {
 				add(field.value);

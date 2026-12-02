@@ -233,46 +233,6 @@ Error WGodotCppProject::refresh_script_classes(const PackedStringArray &p_paths)
 	return OK;
 }
 
-Error WGodotCppProject::collect_scripts(const String &p_directory, Vector<String> &r_scripts) {
-	Error error = OK;
-	Ref<DirAccess> directory = DirAccess::open(p_directory, &error);
-	if (error != OK) {
-		diagnostics.push_back(vformat("Cannot read %s: %s", p_directory, error_names[error]));
-		return error;
-	}
-	if (directory->file_exists(".gdignore")) {
-		return OK;
-	}
-	directory->list_dir_begin();
-	for (String entry = directory->get_next(); !entry.is_empty(); entry = directory->get_next()) {
-		if (entry.begins_with(".")) {
-			continue;
-		}
-		const String path = p_directory.path_join(entry);
-		if (directory->current_is_dir()) {
-			// Imported resources and the global class cache obey this same boundary.
-			if (directory->is_link(entry)) {
-				diagnostics.push_back("Native export does not support directory symlinks: " + path);
-				return ERR_UNAVAILABLE;
-			}
-			error = collect_scripts(path, r_scripts);
-			if (error != OK) {
-				return error;
-			}
-		} else if (entry.get_extension() == "gd") {
-			r_scripts.push_back(path);
-		} else if (entry.get_extension() == "import") {
-			String message;
-			error = target.read_import(path.get_basename(), message);
-			if (error != OK) {
-				diagnostics.push_back(message);
-				return error;
-			}
-		}
-	}
-	return OK;
-}
-
 Error WGodotCppProject::prepare_sources(const Vector<String> &p_scripts) {
 	using namespace WGodotGDScriptExportTransform;
 
@@ -342,7 +302,7 @@ void WGodotCppProject::collect_classes(const String &p_script_path, GDScriptPars
 	}
 }
 
-Error WGodotCppProject::analyze(const String &p_target, int p_jobs, bool p_refresh_classes) {
+Error WGodotCppProject::analyze(const PackedStringArray &p_inventory, const String &p_target, int p_jobs) {
 	jobs = p_jobs;
 	ERR_FAIL_COND_V(!ProjectSettings::get_singleton()->is_project_loaded(), ERR_UNCONFIGURED);
 	classes.clear();
@@ -372,19 +332,19 @@ Error WGodotCppProject::analyze(const String &p_target, int p_jobs, bool p_refre
 		return ERR_UNCONFIGURED;
 	}
 	Vector<String> scripts;
-	Error error = collect_scripts("res://", scripts);
-	if (error != OK) {
-		return error;
-	}
-	scripts.sort();
-	if (p_refresh_classes) {
-		PackedStringArray script_paths;
-		for (const String &path : scripts) {
-			script_paths.push_back(path);
+	for (const String &path : p_inventory) {
+		if (path.get_extension() == "gd") {
+			scripts.push_back(path);
+		} else if (path.get_extension() == "import") {
+			String message;
+			const Error error = target.read_import(path.get_basename(), message);
+			if (error != OK) {
+				diagnostics.push_back(message);
+				return error;
+			}
 		}
-		RETURN_IF_ERROR(refresh_script_classes(script_paths));
 	}
-	error = prepare_sources(scripts);
+	Error error = prepare_sources(scripts);
 	if (error != OK) {
 		return error;
 	}
@@ -457,6 +417,9 @@ void WGodotCppProject::cache_dependencies(WGodotCppCache &p_cache) const {
 		}
 		paths.sort();
 		p_cache.set_dependencies(parser->get_path(), paths);
+		if (p_cache.is_checking_scripts()) {
+			continue;
+		}
 		ResourceLayout layout;
 		const auto *source = export_project.get_source(parser->get_path());
 		if (source && WGodotPartialClasses::paths(parser->get_path()).size() <= 1 && layout.walk(parser->get_parser()->get_tree())) {
