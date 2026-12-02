@@ -51,6 +51,9 @@ Vector<const Parser::ExpressionNode *> WGodotCppAsync::children(const Parser::Ex
 			if (node->get_callee_type() == Parser::Node::SUBSCRIPT) {
 				add(static_cast<const Parser::SubscriptNode *>(node->callee)->base);
 			}
+			for (const auto &field : node->wgodot_field_initializers) {
+				add(field.value);
+			}
 			break;
 		}
 		case Parser::Node::ARRAY:
@@ -147,11 +150,11 @@ bool WGodotCppAsync::borrows_slot(const Parser::ExpressionNode *p_expression) co
 	return false;
 }
 
-String WGodotCppAsync::preserve(const Parser::ExpressionNode *p_expression, int p_indent) {
+String WGodotCppAsync::preserve(const Parser::ExpressionNode *p_expression, int p_indent, bool p_snapshot) {
 	const String value = expression(p_expression, p_indent);
 	// Locals and direct instance fields stay addresses while later operands run,
 	// including across suspension. Getter results and other temporaries are saved.
-	if (emitter.expression_overrides.has(p_expression) || p_expression->is_constant || p_expression->type_constraint.is_meta_type || p_expression->type == Parser::Node::SELF || borrows_slot(p_expression)) {
+	if (emitter.expression_overrides.has(p_expression) || p_expression->is_constant || p_expression->type_constraint.is_meta_type || p_expression->type == Parser::Node::SELF || (!p_snapshot && borrows_slot(p_expression))) {
 		return value;
 	}
 	const String type = emitter.type(p_expression->type_constraint, p_expression);
@@ -270,8 +273,15 @@ String WGodotCppAsync::expression(const Parser::ExpressionNode *p_expression, in
 		}
 		return emitter.expression(p_expression);
 	}
-	for (const auto *child : children(p_expression)) {
-		(void)preserve(child, p_indent);
+	const auto operands = children(p_expression);
+	int initializer_count = 0;
+	if (p_expression->type == Parser::Node::CALL) {
+		initializer_count = static_cast<const Parser::CallNode *>(p_expression)->wgodot_field_initializers.size();
+	}
+	for (int i = 0; i < operands.size(); i++) {
+		// Field expressions capture their bindings before later fields run,
+		// including fields that suspend and reassign an earlier binding.
+		(void)preserve(operands[i], p_indent, i >= operands.size() - initializer_count);
 	}
 	return emitter.expression(p_expression);
 }

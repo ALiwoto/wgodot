@@ -24,7 +24,7 @@ class WGodotCppAsync {
 	void line(int p_indent, const String &p_code);
 	void clear_temporaries(int p_indent);
 	bool borrows_slot(const Parser::ExpressionNode *p_expression) const;
-	String preserve(const Parser::ExpressionNode *p_expression, int p_indent);
+	String preserve(const Parser::ExpressionNode *p_expression, int p_indent, bool p_snapshot = false);
 	String expression(const Parser::ExpressionNode *p_expression, int p_indent);
 	String condition(const Parser::ExpressionNode *p_expression, int p_indent);
 	void suite(const Parser::SuiteNode *p_suite, int p_indent, bool p_clear_locals = true);

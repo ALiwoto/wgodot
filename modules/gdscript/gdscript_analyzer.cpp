@@ -7558,6 +7558,13 @@ bool GDScriptAnalyzer::is_type_compatible(const GDScriptParser::DataType &p_targ
 	if (wgodot_is_ignored_script()) {
 		return check_type_compatibility(wgodot_resource_path_runtime_type(p_target), wgodot_resource_path_runtime_type(p_source), p_allow_implicit_conversion, p_source_node);
 	}
+	// Packed storage cannot alias Array storage. Require an explicit constructor
+	// for this allocation instead of silently copying at an assignment or call.
+	if (wgodot_strict_type_checking_enabled() && p_target.kind == GDScriptParser::DataType::BUILTIN &&
+			p_target.builtin_type == Variant::ARRAY && p_source.kind == GDScriptParser::DataType::BUILTIN &&
+			p_source.builtin_type >= Variant::PACKED_BYTE_ARRAY && p_source.builtin_type <= Variant::PACKED_VECTOR4_ARRAY) {
+		return false;
+	}
 	// wgodot-changes::end
 	return check_type_compatibility(p_target, p_source, p_allow_implicit_conversion, p_source_node);
 }
