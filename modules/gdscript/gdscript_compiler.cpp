@@ -665,6 +665,14 @@ GDScriptCodeGenerator::Address GDScriptCompiler::_parse_expression(CodeGen &code
 			const GDScriptParser::CallNode *call = static_cast<const GDScriptParser::CallNode *>(p_expression);
 			// wgodot-changes::begin
 			const auto *enum_membership = WGodotGDScriptEnumQueries::membership_type(call);
+			if (!call->is_super && call->get_callee_type() == GDScriptParser::Node::IDENTIFIER &&
+					GDScriptUtilityFunctions::wgodot_is_branch_hint(call->function_name) &&
+					call->arguments[0]->type_constraint.kind == GDScriptParser::DataType::BUILTIN &&
+					call->arguments[0]->type_constraint.builtin_type == Variant::BOOL) {
+				// Typed hints are bytecode identities. Dynamic arguments still use
+				// the utility function's ordinary argument validation/conversion.
+				return _parse_expression(codegen, r_error, call->arguments[0]);
+			}
 			if (call->wgodot_mutable_alias) {
 				return _parse_expression(codegen, r_error, call->arguments[1]);
 			}

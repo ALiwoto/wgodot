@@ -237,6 +237,12 @@ struct GDScriptUtilityFunctionsDefinitions {
 		*r_ret = ResourceLoader::load(*p_args[0]);
 	}
 	// wgodot-changes::begin
+	static inline void branch_hint(Variant *r_ret, const Variant **p_args, int p_arg_count, Callable::CallError &r_error) {
+		DEBUG_VALIDATE_ARG_COUNT(1, 1);
+		DEBUG_VALIDATE_ARG_TYPE(0, Variant::BOOL);
+		*r_ret = bool(*p_args[0]);
+	}
+
 	static inline void dangerous_return_as_mutable(Variant *r_ret, const Variant **p_args, int p_arg_count, Callable::CallError &r_error) {
 		DEBUG_VALIDATE_ARG_COUNT(2, 2);
 		*r_ret = *p_args[1];
@@ -590,6 +596,15 @@ void GDScriptUtilityFunctions::register_functions() {
 	REGISTER_FUNC( len,            true,  RET(INT),           ARGS( ARGVAR("var")                   ), false, varray(     ));
 	REGISTER_FUNC( is_instance_of, true,  RET(BOOL),          ARGS( ARGVAR("value"), ARGVAR("type") ), false, varray(     ));
 	/* clang-format on */
+	// wgodot-changes::begin
+	// The registration name is also the native macro name. The shared identity
+	// implementation identifies these hints to both bytecode and C++ lowering.
+	for (const char *name : { "likely", "unlikely" }) {
+		MethodInfo info(name, PropertyInfo(Variant::BOOL, "condition"));
+		info.return_val = PropertyInfo(Variant::BOOL, "");
+		_register_function(name, info, GDScriptUtilityFunctionsDefinitions::branch_hint, true);
+	}
+	// wgodot-changes::end
 }
 
 void GDScriptUtilityFunctions::unregister_functions() {
@@ -649,6 +664,13 @@ bool GDScriptUtilityFunctions::is_function_constant(const StringName &p_function
 bool GDScriptUtilityFunctions::function_exists(const StringName &p_function) {
 	return utility_function_table.has(p_function);
 }
+
+// wgodot-changes::begin
+bool GDScriptUtilityFunctions::wgodot_is_branch_hint(const StringName &p_function) {
+	const GDScriptUtilityFunctionInfo *info = utility_function_table.getptr(p_function);
+	return info && info->function == GDScriptUtilityFunctionsDefinitions::branch_hint;
+}
+// wgodot-changes::end
 
 void GDScriptUtilityFunctions::get_function_list(List<StringName> *r_functions) {
 	for (const StringName &E : utility_function_name_table) {

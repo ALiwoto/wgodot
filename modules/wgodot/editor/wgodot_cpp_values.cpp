@@ -3,6 +3,8 @@
 #include "wgodot_cpp_names.h"
 
 #include "core/variant/wgodot_text_arguments.h"
+
+#include "modules/gdscript/gdscript_utility_functions.h"
 #include "modules/gdscript/wgodot_gd/enum_queries.h"
 
 using Parser = GDScriptParser;
@@ -142,6 +144,14 @@ WGodotCppEmitter::Value WGodotCppEmitter::builtin_call(const Parser::CallNode *p
 
 WGodotCppEmitter::Value WGodotCppEmitter::global_call(const Parser::CallNode *p_call) {
 	StringName name = p_call->function_name;
+	if (GDScriptUtilityFunctions::wgodot_is_branch_hint(name)) {
+		Value result = lower_converted(p_call->arguments[0], p_call->type_constraint);
+		// Parenthesize the operand for the MSVC identity macro; GNU's builtin
+		// returns long, so retain the GDScript bool result explicitly.
+		result.code = "bool(" + String(name) + "((" + result.code + ")))";
+		class_call_headers.insert("core/typedefs.h");
+		return result;
+	}
 	class_call_headers.insert("modules/wgodot/native/wgodot_native_values.h");
 	if (is_packed(p_call->type_constraint) && Parser::get_builtin_type(name) == p_call->type_constraint.builtin_type) {
 		if (p_call->arguments.is_empty()) {

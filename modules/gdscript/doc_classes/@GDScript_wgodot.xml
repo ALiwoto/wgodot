@@ -23,6 +23,29 @@
 				[b]Note:[/b] In GD2CPP, script preloads resolve to generated classes, not asynchronous resource entries. Use this keyword for resource assets; it does not defer native class registration.
 			</description>
 		</method>
+		<method name="likely">
+			<return type="bool" />
+			<param index="0" name="condition" type="bool" />
+			<description>
+				Returns [param condition], hinting that it is usually [code]true[/code]. Evaluates the condition once. GDScript ignores the hint; direct calls with a typed [bool] argument compile to the argument itself, without an extra VM call.
+				GD2CPP emits Godot's native [code]likely[/code] macro. GCC-compatible compilers can use the hint for branch prediction and code layout; MSVC treats it as the unchanged condition. This does not guarantee a speed improvement. Prefer measured hot branches; see also [method unlikely].
+				[codeblock]
+				if likely(remaining > 0):
+					consume_one()
+				[/codeblock]
+			</description>
+		</method>
+		<method name="unlikely">
+			<return type="bool" />
+			<param index="0" name="condition" type="bool" />
+			<description>
+				Returns [param condition], hinting that it is usually [code]false[/code]. Has the same evaluation and platform behavior as [method likely], but emits Godot's native [code]unlikely[/code] macro in GD2CPP.
+				[codeblock]
+				if unlikely(remaining == 0):
+					return
+				[/codeblock]
+			</description>
+		</method>
 	</methods>
 	<annotations>
 		<annotation name="@no_mangle">

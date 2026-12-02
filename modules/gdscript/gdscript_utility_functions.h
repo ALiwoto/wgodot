@@ -50,6 +50,9 @@ public:
 	static bool is_function_constant(const StringName &p_function);
 
 	static bool function_exists(const StringName &p_function);
+	// wgodot-changes::begin
+	static bool wgodot_is_branch_hint(const StringName &p_function);
+	// wgodot-changes::end
 	static void get_function_list(List<StringName> *r_functions);
 	static MethodInfo get_function_info(const StringName &p_function);
 
