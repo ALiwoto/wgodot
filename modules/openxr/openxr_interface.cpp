@@ -557,6 +557,11 @@ void OpenXRInterface::tracker_profile_changed(RID p_tracker, RID p_interaction_p
 	ERR_FAIL_NULL(tracker);
 
 	tracker->interaction_profile = p_interaction_profile;
+	// wgodot-changes::begin
+	// Release the previous device before rebinding. An absent profile is not
+	// polled by handle_tracker(), so its last buttons and poses otherwise persist.
+	reset_tracker_input(tracker);
+	// wgodot-changes::end
 
 	if (p_interaction_profile.is_null()) {
 		print_verbose("OpenXR: Interaction profile for " + tracker->tracker_name + " changed to " + INTERACTION_PROFILE_NONE);

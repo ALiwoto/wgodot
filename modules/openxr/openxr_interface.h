@@ -116,6 +116,9 @@ private:
 
 	Tracker *find_tracker(const String &p_tracker_name, bool p_create = false);
 	void handle_tracker(Tracker *p_tracker);
+	// wgodot-changes::begin
+	void reset_tracker_input(Tracker *p_tracker);
+	// wgodot-changes::end
 	void free_trackers();
 
 	void free_interaction_profiles();

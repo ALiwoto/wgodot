@@ -28,7 +28,7 @@ constexpr const char *CHECK_CACHE_VERSION = "script-lowering-v1";
 constexpr const char *DEPENDENCY_CACHE_VERSION = "resource-dependencies-v1";
 // Construction/dependency-policy changes refresh resource units once, without
 // discarding reusable C++ units. Old caches may have missed an invalidation.
-constexpr int RESOURCE_DEPENDENCIES_VERSION = 2;
+constexpr int RESOURCE_DEPENDENCIES_VERSION = 3;
 
 String input_digest(const String &p_path) {
 	if (p_path.begins_with("uid://")) {

@@ -797,7 +797,9 @@ class WGodotCppResources {
 		state->compact_storage();
 		scene_references.prepare(state);
 		const String suffix = itos(temporary++);
-		const String data_type = "SceneConstruction_" + suffix;
+		// Factories share compilation groups and a namespace. Keep their layouts
+		// distinct across resources as well as embedded scenes within one factory.
+		const String data_type = "SceneConstruction_" + itos(emitter->resource_id(source_path)) + "_" + suffix;
 		scene_data = "construction_" + suffix;
 		const String state_name = "state_" + suffix;
 		scene_resources.clear();

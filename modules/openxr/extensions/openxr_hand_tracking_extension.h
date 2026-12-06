@@ -35,6 +35,9 @@
 
 #include "core/math/quaternion.h"
 #include "servers/xr/xr_hand_tracker.h"
+// wgodot-changes::begin
+#include "servers/xr/xr_controller_tracker.h"
+// wgodot-changes::end
 
 class OpenXRHandTrackingExtension : public OpenXRExtensionWrapper {
 	GDCLASS(OpenXRHandTrackingExtension, OpenXRExtensionWrapper);
@@ -70,6 +73,10 @@ public:
 		XrHandJointVelocitiesEXT velocities;
 		XrHandJointLocationsEXT locations;
 		XrHandTrackingDataSourceStateEXT data_source;
+		// wgodot-changes::begin
+		XrHandTrackingAimStateFB aim = { XR_TYPE_HAND_TRACKING_AIM_STATE_FB };
+		Ref<XRControllerTracker> aim_tracker;
+		// wgodot-changes::end
 	};
 
 	static OpenXRHandTrackingExtension *get_singleton();
@@ -116,6 +123,10 @@ private:
 	bool hand_tracking_ext = false;
 	bool hand_motion_range_ext = false;
 	bool hand_tracking_source_ext = false;
+	// wgodot-changes::begin
+	bool hand_tracking_aim_ext = false;
+	void update_hand_aim(HandTracker &p_hand, bool p_valid);
+	// wgodot-changes::end
 	bool unobstructed_data_source = false;
 	bool controller_data_source = false;
 

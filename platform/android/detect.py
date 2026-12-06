@@ -130,6 +130,12 @@ def detect_perfetto():
 
 
 def configure(env: "SConsEnvironment"):
+    # wgodot-changes::begin
+    # Keep compiler command signatures stable when callers use different path
+    # separators for the same SDK; otherwise every native object rebuilds.
+    if env["ANDROID_HOME"]:
+        env["ANDROID_HOME"] = os.path.abspath(env["ANDROID_HOME"]).replace(os.sep, "/")
+    # wgodot-changes::end
     # Validate arch.
     supported_arches = ["x86_32", "x86_64", "arm32", "arm64"]
     validate_arch(env["arch"], get_name(), supported_arches)

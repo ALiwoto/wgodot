@@ -63,6 +63,11 @@ HashMap<String, bool *> OpenXRHandTrackingExtension::get_requested_extensions(Xr
 
 	request_extensions[XR_EXT_HAND_TRACKING_EXTENSION_NAME] = &hand_tracking_ext;
 	request_extensions[XR_EXT_HAND_JOINTS_MOTION_RANGE_EXTENSION_NAME] = &hand_motion_range_ext;
+	// wgodot-changes::begin
+	if (GLOBAL_GET("xr/openxr/extensions/hand_tracking_aim")) {
+		request_extensions[XR_FB_HAND_TRACKING_AIM_EXTENSION_NAME] = &hand_tracking_aim_ext;
+	}
+	// wgodot-changes::end
 	if (unobstructed_data_source || controller_data_source) {
 		request_extensions[XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME] = &hand_tracking_source_ext;
 	}
@@ -193,6 +198,14 @@ void OpenXRHandTrackingExtension::on_process() {
 				}
 
 				// Needed for vendor hand tracking extensions implemented from GDExtension.
+				// wgodot-changes::begin
+				if (hand_tracking_aim_ext) {
+					hand_trackers[i].aim = { XR_TYPE_HAND_TRACKING_AIM_STATE_FB };
+					hand_trackers[i].aim.next = next_pointer;
+					next_pointer = &hand_trackers[i].aim;
+				}
+				// wgodot-changes::end
+
 				for (OpenXRExtensionWrapper *wrapper : OpenXRAPI::get_singleton()->get_registered_extension_wrappers()) {
 					void *np = wrapper->set_hand_joint_locations_and_get_next_pointer(i, next_pointer);
 					if (np != nullptr) {
@@ -233,7 +246,16 @@ void OpenXRHandTrackingExtension::on_process() {
 				time, // time
 			};
 
+			// wgodot-changes::begin
+			hand_trackers[i].aim.status = 0;
+			hand_trackers[i].aim.pinchStrengthIndex = 0.0f;
+			// wgodot-changes::end
 			result = xrLocateHandJointsEXT(hand_trackers[i].hand_tracker, &locateInfo, &hand_trackers[i].locations);
+			// wgodot-changes::begin
+			if (hand_tracking_aim_ext) {
+				update_hand_aim(hand_trackers[i], XR_SUCCEEDED(result));
+			}
+			// wgodot-changes::end
 			if (XR_FAILED(result)) {
 				// not successful? then we do nothing.
 				print_line("OpenXR: Failed to get tracking for hand", i, "[", OpenXRAPI::get_singleton()->get_error_string(result), "]");
@@ -344,6 +366,15 @@ void OpenXRHandTrackingExtension::cleanup_hand_tracking() {
 
 	for (int i = 0; i < OPENXR_MAX_TRACKED_HANDS; i++) {
 		if (hand_trackers[i].hand_tracker != XR_NULL_HANDLE) {
+			// wgodot-changes::begin
+			if (hand_tracking_aim_ext) {
+				update_hand_aim(hand_trackers[i], false);
+				if (hand_trackers[i].aim_tracker.is_valid()) {
+					xr_server->remove_tracker(hand_trackers[i].aim_tracker);
+					hand_trackers[i].aim_tracker.unref();
+				}
+			}
+			// wgodot-changes::end
 			xrDestroyHandTrackerEXT(hand_trackers[i].hand_tracker);
 
 			hand_trackers[i].is_initialized = false;
