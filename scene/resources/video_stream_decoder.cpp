@@ -1,10 +1,76 @@
 // wgodot-changes::file
 #include "video_stream_decoder.h"
-#include "core/object/class_db.h"
 
 #include "core/object/callable_mp.h"
+#include "core/object/class_db.h"
+#include "core/os/os.h"
 #include "core/templates/local_vector.h"
 #include "servers/rendering/rendering_server.h"
+
+#ifdef STREAM_DIAGNOSTICS
+struct VideoStreamDecoder::Trace {
+	PackedInt64Array records;
+	int used = 0;
+	int dropped = 0;
+	Trace() {
+		records.resize(8192);
+	}
+};
+#define VIDEO_TRACE(stage, frame, result) _trace(stage, frame, result)
+#else
+#define VIDEO_TRACE(stage, frame, result) \
+	do { \
+	} while (0)
+#endif
+
+void VideoStreamDecoder::set_diagnostics(bool p_enabled) {
+#ifdef STREAM_DIAGNOSTICS
+	// The owner invokes this between synchronous decoder operations.
+	if (trace) {
+		memdelete(trace);
+		trace = nullptr;
+	}
+	if (p_enabled) {
+		trace = memnew(Trace);
+	}
+#endif
+}
+
+void VideoStreamDecoder::_trace(int p_stage, int64_t p_frame, int64_t p_result) {
+#ifdef STREAM_DIAGNOSTICS
+	if (!trace) {
+		return;
+	}
+	if (trace->used + 4 > trace->records.size()) {
+		++trace->dropped;
+		return;
+	}
+	int64_t *data = trace->records.ptrw() + trace->used;
+	data[0] = OS::get_singleton()->get_ticks_usec();
+	data[1] = p_stage;
+	data[2] = p_frame;
+	data[3] = p_result;
+	trace->used += 4;
+#endif
+}
+
+PackedInt64Array VideoStreamDecoder::take_diagnostics() {
+#ifdef STREAM_DIAGNOSTICS
+	if (trace) {
+		PackedInt64Array result = trace->records.slice(0, trace->used);
+		trace->used = 0;
+		if (trace->dropped) {
+			result.push_back(OS::get_singleton()->get_ticks_usec());
+			result.push_back(199); // Explicit decoder-trace overflow.
+			result.push_back(0);
+			result.push_back(trace->dropped);
+			trace->dropped = 0;
+		}
+		return result;
+	}
+#endif
+	return PackedInt64Array();
+}
 
 #if defined(ANDROID_ENABLED) && defined(GLES3_ENABLED)
 #include <EGL/egl.h>
@@ -53,12 +119,14 @@ struct VideoStreamDecoder::Decoder {
 void VideoStreamDecoder::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_texture"), &VideoStreamDecoder::get_texture);
 	ClassDB::bind_method(D_METHOD("get_material"), &VideoStreamDecoder::get_material);
-	ClassDB::bind_method(D_METHOD("open", "size", "configuration"), &VideoStreamDecoder::open);
+	ClassDB::bind_method(D_METHOD("open", "size", "configuration", "max_packet_bytes"), &VideoStreamDecoder::open, DEFVAL(2 * 1024 * 1024));
 	ClassDB::bind_method(D_METHOD("push_packet", "packet", "frame_id"), &VideoStreamDecoder::push_packet);
 	ClassDB::bind_method(D_METHOD("advance_frame"), &VideoStreamDecoder::advance_frame);
 	ClassDB::bind_method(D_METHOD("get_frame_uv_rect"), &VideoStreamDecoder::get_frame_uv_rect);
 	ClassDB::bind_method(D_METHOD("get_error"), &VideoStreamDecoder::get_error);
 	ClassDB::bind_method(D_METHOD("close"), &VideoStreamDecoder::close);
+	ClassDB::bind_method(D_METHOD("set_diagnostics", "enabled"), &VideoStreamDecoder::set_diagnostics);
+	ClassDB::bind_method(D_METHOD("take_diagnostics"), &VideoStreamDecoder::take_diagnostics);
 }
 
 void VideoStreamDecoder::_dispatch(const Callable &p_call) {
@@ -73,22 +141,28 @@ void VideoStreamDecoder::_dispatch(const Callable &p_call) {
 	}
 }
 
-Error VideoStreamDecoder::open(const Vector2i &p_size, const PackedByteArray &p_configuration) {
+Error VideoStreamDecoder::open(const Vector2i &p_size, const PackedByteArray &p_configuration, int p_max_packet_bytes) {
 	ERR_FAIL_COND_V(p_size.x <= 0 || p_size.y <= 0 || p_size.x > 8192 || p_size.y > 8192, ERR_INVALID_PARAMETER);
 	ERR_FAIL_COND_V(p_configuration.size() > 65536, ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V(p_max_packet_bytes <= 0 || p_max_packet_bytes > 16 * 1024 * 1024, ERR_INVALID_PARAMETER);
+	max_packet_bytes = p_max_packet_bytes;
 	texture->set_size(p_size);
-	_dispatch(callable_mp(this, &VideoStreamDecoder::_open_rt).bind(p_size, p_configuration));
+	_dispatch(callable_mp(this, &VideoStreamDecoder::_open_rt).bind(p_size, p_configuration, p_max_packet_bytes));
 	return operation_result;
 }
 
 Error VideoStreamDecoder::push_packet(const PackedByteArray &p_packet, int64_t p_frame_id) {
-	ERR_FAIL_COND_V(p_packet.is_empty() || p_packet.size() > 2 * 1024 * 1024 || p_frame_id <= 0 || p_frame_id > INT64_MAX / 1000, ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V(p_packet.is_empty() || p_packet.size() > max_packet_bytes || p_frame_id <= 0 || p_frame_id > INT64_MAX / 1000, ERR_INVALID_PARAMETER);
+	VIDEO_TRACE(120, p_frame_id, p_packet.size());
 	_dispatch(callable_mp(this, &VideoStreamDecoder::_push_rt).bind(p_packet, p_frame_id));
+	VIDEO_TRACE(125, p_frame_id, operation_result);
 	return operation_result;
 }
 
 int64_t VideoStreamDecoder::advance_frame() {
+	VIDEO_TRACE(130, 0, 0);
 	_dispatch(callable_mp(this, &VideoStreamDecoder::_advance_rt));
+	VIDEO_TRACE(139, frame_id, operation_result);
 	return frame_id;
 }
 
@@ -102,7 +176,7 @@ void VideoStreamDecoder::_fail(const String &p_operation, int p_status) {
 	ERR_PRINT(error_message);
 }
 
-void VideoStreamDecoder::_open_rt(Vector2i p_size, PackedByteArray p_configuration) {
+void VideoStreamDecoder::_open_rt(Vector2i p_size, PackedByteArray p_configuration, int p_max_packet_bytes) {
 	_close_rt();
 	error_message = String();
 	operation_result = ERR_UNAVAILABLE;
@@ -149,7 +223,7 @@ void VideoStreamDecoder::_open_rt(Vector2i p_size, PackedByteArray p_configurati
 	AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, "video/avc");
 	AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, p_size.x);
 	AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, p_size.y);
-	AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_MAX_INPUT_SIZE, 2 * 1024 * 1024);
+	AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_MAX_INPUT_SIZE, p_max_packet_bytes);
 	AMediaFormat_setInt32(format, "low-latency", 1);
 	if (!p_configuration.is_empty()) {
 		AMediaFormat_setBuffer(format, "csd-0", p_configuration.ptr(), p_configuration.size());
@@ -172,12 +246,14 @@ void VideoStreamDecoder::_open_rt(Vector2i p_size, PackedByteArray p_configurati
 }
 
 void VideoStreamDecoder::_push_rt(PackedByteArray p_packet, int64_t p_frame_id) {
+	VIDEO_TRACE(121, p_frame_id, 0);
 	operation_result = ERR_UNCONFIGURED;
 #if defined(ANDROID_ENABLED) && defined(GLES3_ENABLED)
 	if (!decoder || !decoder->started || !error_message.is_empty()) {
 		return;
 	}
 	const ssize_t index = AMediaCodec_dequeueInputBuffer(decoder->codec, 0);
+	VIDEO_TRACE(122, p_frame_id, index);
 	if (index == AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
 		operation_result = ERR_BUSY;
 		return;
@@ -195,7 +271,9 @@ void VideoStreamDecoder::_push_rt(PackedByteArray p_packet, int64_t p_frame_id) 
 	memcpy(buffer, p_packet.ptr(), p_packet.size());
 	// A frame ID is an opaque token, not a clock. Android converts its nominal
 	// microseconds to image nanoseconds; advance_frame reverses only that scale.
+	VIDEO_TRACE(123, p_frame_id, 0);
 	const media_status_t status = AMediaCodec_queueInputBuffer(decoder->codec, index, 0, p_packet.size(), p_frame_id, 0);
+	VIDEO_TRACE(124, p_frame_id, status);
 	if (status != AMEDIA_OK) {
 		_fail("queue input", status);
 		return;
@@ -205,6 +283,7 @@ void VideoStreamDecoder::_push_rt(PackedByteArray p_packet, int64_t p_frame_id) 
 }
 
 void VideoStreamDecoder::_advance_rt() {
+	VIDEO_TRACE(131, 0, 0);
 	frame_id = 0;
 #if defined(ANDROID_ENABLED) && defined(GLES3_ENABLED)
 	if (!decoder || !decoder->started || !error_message.is_empty()) {
@@ -224,11 +303,13 @@ void VideoStreamDecoder::_advance_rt() {
 		}
 	}
 	if (decoder->retired.size() >= 4) {
+		VIDEO_TRACE(132, 0, decoder->retired.size());
 		return;
 	}
 	for (int i = 0; i < 3; ++i) {
 		AMediaCodecBufferInfo info = {};
 		const ssize_t index = AMediaCodec_dequeueOutputBuffer(decoder->codec, &info, 0);
+		VIDEO_TRACE(133, info.presentationTimeUs, index);
 		if (index == AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
 			break;
 		}
@@ -240,6 +321,7 @@ void VideoStreamDecoder::_advance_rt() {
 			return;
 		}
 		const media_status_t status = AMediaCodec_releaseOutputBuffer(decoder->codec, index, true);
+		VIDEO_TRACE(134, info.presentationTimeUs, status);
 		if (status != AMEDIA_OK) {
 			_fail("release decoded frame", status);
 			return;
@@ -250,6 +332,7 @@ void VideoStreamDecoder::_advance_rt() {
 	}
 	Decoder::Image next;
 	media_status_t status = AImageReader_acquireLatestImage(decoder->reader, &next.image);
+	VIDEO_TRACE(135, 0, status);
 	if (status == AMEDIA_IMGREADER_NO_BUFFER_AVAILABLE) {
 		return;
 	}
@@ -273,6 +356,7 @@ void VideoStreamDecoder::_advance_rt() {
 		return;
 	}
 	const EGLint attributes[] = { EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE };
+	VIDEO_TRACE(136, timestamp / 1000, 0);
 	next.texture = decoder->create_image(decoder->display, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, decoder->native_buffer(buffer), attributes);
 	if (next.texture == EGL_NO_IMAGE_KHR) {
 		decoder->release(next);
@@ -294,9 +378,9 @@ void VideoStreamDecoder::_advance_rt() {
 	decoder->describe_buffer(buffer, &description);
 	frame_uv_rect = Rect2(float(crop.left) / description.width, float(crop.top) / description.height,
 			float(crop.right - crop.left) / description.width, float(crop.bottom - crop.top) / description.height);
-	material->set_shader_parameter_vector4("image_rect", Vector4(frame_uv_rect.position.x, frame_uv_rect.position.y,
-			frame_uv_rect.size.x, frame_uv_rect.size.y));
+	material->set_shader_parameter_vector4("image_rect", Vector4(frame_uv_rect.position.x, frame_uv_rect.position.y, frame_uv_rect.size.x, frame_uv_rect.size.y));
 	frame_id = timestamp / 1000;
+	VIDEO_TRACE(138, frame_id, 0);
 #endif
 }
 
@@ -356,4 +440,5 @@ VideoStreamDecoder::~VideoStreamDecoder() {
 	if (RenderingServer::get_singleton()) {
 		close();
 	}
+	set_diagnostics(false);
 }

@@ -7,6 +7,10 @@ Import("env")
 Import("env_modules")
 
 env_openxr = env_modules.Clone()
+# wgodot-changes::begin
+if env.get("enet_diagnostics", False):
+    env_openxr.Append(CPPDEFINES=["OPENXR_STREAM_DIAGNOSTICS"])
+# wgodot-changes::end
 
 # Thirdparty source files.
 

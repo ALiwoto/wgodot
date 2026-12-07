@@ -29,6 +29,9 @@
 /**************************************************************************/
 
 #include "enet_connection.h"
+// wgodot-changes::begin
+#include "enet/trace.h"
+// wgodot-changes::end
 
 #include "enet_packet_peer.h"
 
@@ -77,6 +80,9 @@ void ENetConnection::destroy() {
 		peer->_on_disconnect();
 	}
 	peers.clear();
+	// wgodot-changes::begin
+	ENET_TRACE(stop_packet_trace());
+	// wgodot-changes::end
 	enet_host_destroy(host);
 	host = nullptr;
 }
@@ -161,6 +167,9 @@ ENetConnection::EventType ENetConnection::_parse_event(const ENetEvent &p_event,
 }
 
 ENetConnection::EventType ENetConnection::service(int p_timeout, Event &r_event) {
+	// wgodot-changes::begin
+	ENET_TRACE(_finish_expired_trace());
+	// wgodot-changes::end
 	ERR_FAIL_NULL_V_MSG(host, EVENT_ERROR, "The ENetConnection instance isn't currently active.");
 	ERR_FAIL_COND_V(r_event.peer.is_valid(), EVENT_ERROR);
 
@@ -244,6 +253,23 @@ double ENetConnection::pop_statistic(HostStatistic p_stat) {
 		case HOST_TOTAL_RECEIVED_PACKETS:
 			ptr = &(host->totalReceivedPackets);
 			break;
+		// wgodot-changes::begin
+		case HOST_TOTAL_RECOVERED_FRAGMENTS:
+			ptr = &host->totalRecoveredFragments;
+			break;
+		case HOST_TOTAL_INCOMPLETE_PACKETS:
+			ptr = &host->totalIncompletePackets;
+			break;
+		case HOST_TOTAL_MISSING_FRAGMENTS:
+			ptr = &host->totalMissingFragments;
+			break;
+		case HOST_TOTAL_SEND_WOULD_BLOCK:
+			ptr = &host->totalSendWouldBlock;
+			break;
+		case HOST_TOTAL_RECEIVE_LIMIT_HITS:
+			ptr = &host->totalReceiveLimitHits;
+			break;
+			// wgodot-changes::end
 	}
 	ERR_FAIL_NULL_V_MSG(ptr, 0, "Invalid statistic: " + itos(p_stat) + ".");
 	uint32_t ret = *ptr;
@@ -378,6 +404,11 @@ void ENetConnection::socket_send(const String &p_address, int p_port, const Pack
 }
 
 void ENetConnection::_bind_methods() {
+	// wgodot-changes::begin
+	ClassDB::bind_method(D_METHOD("start_packet_trace", "seconds", "path", "capture_id"), &ENetConnection::start_packet_trace, DEFVAL(0));
+	ClassDB::bind_method(D_METHOD("stop_packet_trace"), &ENetConnection::stop_packet_trace);
+	ClassDB::bind_method(D_METHOD("record_packet_trace", "stage", "id", "result", "time_us"), &ENetConnection::record_packet_trace, DEFVAL(0), DEFVAL(0));
+	// wgodot-changes::end
 	ClassDB::bind_method(D_METHOD("create_host_bound", "bind_address", "bind_port", "max_peers", "max_channels", "in_bandwidth", "out_bandwidth"), &ENetConnection::create_host_bound, DEFVAL(32), DEFVAL(0), DEFVAL(0), DEFVAL(0));
 	ClassDB::bind_method(D_METHOD("create_host", "max_peers", "max_channels", "in_bandwidth", "out_bandwidth"), &ENetConnection::create_host, DEFVAL(32), DEFVAL(0), DEFVAL(0), DEFVAL(0));
 	ClassDB::bind_method(D_METHOD("destroy"), &ENetConnection::destroy);
@@ -419,6 +450,13 @@ void ENetConnection::_bind_methods() {
 	BIND_ENUM_CONSTANT(HOST_TOTAL_SENT_PACKETS);
 	BIND_ENUM_CONSTANT(HOST_TOTAL_RECEIVED_DATA);
 	BIND_ENUM_CONSTANT(HOST_TOTAL_RECEIVED_PACKETS);
+	// wgodot-changes::begin
+	BIND_ENUM_CONSTANT(HOST_TOTAL_RECOVERED_FRAGMENTS);
+	BIND_ENUM_CONSTANT(HOST_TOTAL_INCOMPLETE_PACKETS);
+	BIND_ENUM_CONSTANT(HOST_TOTAL_MISSING_FRAGMENTS);
+	BIND_ENUM_CONSTANT(HOST_TOTAL_SEND_WOULD_BLOCK);
+	BIND_ENUM_CONSTANT(HOST_TOTAL_RECEIVE_LIMIT_HITS);
+	// wgodot-changes::end
 }
 
 ENetConnection::~ENetConnection() {

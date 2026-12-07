@@ -112,6 +112,15 @@ public:
 
 	virtual Error set_broadcasting_enabled(bool p_enabled) = 0; // Returns OK if the socket option has been set successfully.
 	// wgodot-changes::begin
+	struct DatagramTrace {
+		uint64_t begin_us = 0;
+		uint64_t end_us = 0;
+		int result = 0;
+		int native_error = 0;
+	};
+	// Scoped by the caller on this socket's owner thread. The native operations
+	// populate it only in builds with packet diagnostics enabled.
+	DatagramTrace *datagram_trace = nullptr;
 	virtual Error set_buffer_size(bool p_receive, int p_bytes) { return ERR_UNAVAILABLE; }
 	virtual int get_buffer_size(bool p_receive) const { return -1; }
 	// wgodot-changes::end

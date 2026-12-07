@@ -34,6 +34,11 @@
 #include "core/os/os.h"
 #include "servers/xr/xr_server.h"
 
+#ifdef ANDROID_ENABLED
+#include "platform/android/java_godot_wrapper.h"
+#include "platform/android/os_android.h"
+#endif
+
 // Humanoid basis mapping adapted from Godot XR 5.1.0. Raw FB poses stay separate.
 /// Joint mapping table entry
 struct JointMapEntry {
@@ -194,7 +199,9 @@ bool WOpenXRBodyTracking::create_tracker() {
 #ifdef ANDROID_ENABLED
 	// Permission may be granted after the XR session has already started.
 	// Check only while waiting for a handle, never in the tracking hot path.
-	if (!OS::get_singleton()->get_granted_permissions().has("com.oculus.permission.BODY_TRACKING")) {
+	// HorizonOS can classify BODY_TRACKING as a normal install-time permission;
+	// OS.get_granted_permissions intentionally returns dangerous permissions only.
+	if (!OS_Android::get_singleton()->get_godot_java()->is_permission_granted("com.oculus.permission.BODY_TRACKING")) {
 		return false;
 	}
 #endif

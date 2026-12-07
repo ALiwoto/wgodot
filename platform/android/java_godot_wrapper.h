@@ -64,6 +64,9 @@ private:
 	jmethodID _request_permission = nullptr;
 	jmethodID _request_permissions = nullptr;
 	jmethodID _get_granted_permissions = nullptr;
+	// wgodot-changes::begin
+	jmethodID _is_permission_granted = nullptr;
+	// wgodot-changes::end
 	jmethodID _get_gdextension_list_config_file = nullptr;
 	jmethodID _get_ca_certificates = nullptr;
 	jmethodID _init_input_devices = nullptr;
@@ -128,6 +131,9 @@ public:
 	bool request_permission(const String &p_name);
 	bool request_permissions();
 	Vector<String> get_granted_permissions() const;
+	// wgodot-changes::begin
+	bool is_permission_granted(const String &p_name) const;
+	// wgodot-changes::end
 	String get_ca_certificates() const;
 	void init_input_devices();
 	void vibrate(int p_duration_ms, float p_amplitude = -1.0);

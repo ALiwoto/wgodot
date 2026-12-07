@@ -32,6 +32,8 @@
 
 #include "net_socket_winsock.h"
 
+#include "core/os/os.h"
+
 #include <mswsock.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -425,7 +427,26 @@ Error NetSocketWinSock::recvfrom(uint8_t *p_buffer, int p_len, int &r_read, IPAd
 	socklen_t len = sizeof(struct sockaddr_storage);
 	memset(&from, 0, len);
 
+	// wgodot-changes::begin
+#ifdef NET_SOCKET_DIAGNOSTICS
+	if (datagram_trace) {
+		datagram_trace->begin_us = OS::get_singleton()->get_ticks_usec();
+	}
+#endif
+	// wgodot-changes::end
 	r_read = ::recvfrom(_sock, (char *)p_buffer, p_len, p_peek ? MSG_PEEK : 0, (struct sockaddr *)&from, &len);
+	// wgodot-changes::begin
+#ifdef NET_SOCKET_DIAGNOSTICS
+	if (datagram_trace) {
+		datagram_trace->native_error = r_read < 0 ? WSAGetLastError() : 0;
+		datagram_trace->result = r_read;
+		datagram_trace->end_us = OS::get_singleton()->get_ticks_usec();
+		if (datagram_trace->native_error) {
+			WSASetLastError(datagram_trace->native_error);
+		}
+	}
+#endif
+	// wgodot-changes::end
 
 	if (r_read < 0) {
 		NetError err = _get_socket_error();
@@ -482,7 +503,26 @@ Error NetSocketWinSock::sendto(const uint8_t *p_buffer, int p_len, int &r_sent, 
 
 	struct sockaddr_storage addr;
 	size_t addr_size = _set_addr_storage(&addr, p_ip, p_port, _ip_type);
+	// wgodot-changes::begin
+#ifdef NET_SOCKET_DIAGNOSTICS
+	if (datagram_trace) {
+		datagram_trace->begin_us = OS::get_singleton()->get_ticks_usec();
+	}
+#endif
+	// wgodot-changes::end
 	r_sent = ::sendto(_sock, (const char *)p_buffer, p_len, 0, (struct sockaddr *)&addr, addr_size);
+	// wgodot-changes::begin
+#ifdef NET_SOCKET_DIAGNOSTICS
+	if (datagram_trace) {
+		datagram_trace->native_error = r_sent < 0 ? WSAGetLastError() : 0;
+		datagram_trace->result = r_sent;
+		datagram_trace->end_us = OS::get_singleton()->get_ticks_usec();
+		if (datagram_trace->native_error) {
+			WSASetLastError(datagram_trace->native_error);
+		}
+	}
+#endif
+	// wgodot-changes::end
 
 	if (r_sent < 0) {
 		NetError err = _get_socket_error();
@@ -519,7 +559,9 @@ Error NetSocketWinSock::set_buffer_size(bool p_receive, int p_bytes) {
 	ERR_FAIL_COND_V(!is_open(), ERR_UNCONFIGURED);
 	ERR_FAIL_COND_V(p_bytes <= 0, ERR_INVALID_PARAMETER);
 	return setsockopt(_sock, SOL_SOCKET, p_receive ? SO_RCVBUF : SO_SNDBUF,
-			(const char *)&p_bytes, sizeof(p_bytes)) == 0 ? OK : FAILED;
+				   (const char *)&p_bytes, sizeof(p_bytes)) == 0
+			? OK
+			: FAILED;
 }
 
 int NetSocketWinSock::get_buffer_size(bool p_receive) const {
@@ -527,7 +569,9 @@ int NetSocketWinSock::get_buffer_size(bool p_receive) const {
 	int bytes = 0;
 	int length = sizeof(bytes);
 	return getsockopt(_sock, SOL_SOCKET, p_receive ? SO_RCVBUF : SO_SNDBUF,
-			(char *)&bytes, &length) == 0 ? bytes : -1;
+				   (char *)&bytes, &length) == 0
+			? bytes
+			: -1;
 }
 // wgodot-changes::end
 

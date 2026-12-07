@@ -5,6 +5,12 @@
 #include <string.h>
 #define ENET_BUILDING_LIB 1
 #include "enet/enet.h"
+/* wgodot-changes::begin */
+#include "enet/trace.h"
+/* wgodot-changes::end */
+/* wgodot-changes::begin */
+#include "enet/repair.h"
+/* wgodot-changes::end */
 
 /** @defgroup peer ENet peer functions 
     @{
@@ -122,6 +128,11 @@ enet_peer_send (ENetPeer * peer, enet_uint8 channelID, ENetPacket * packet)
 
    if (packet -> dataLength > fragmentLength)
    {
+      /* wgodot-changes::begin */
+      if ((packet -> flags & (ENET_PACKET_FLAG_RELIABLE | ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT | ENET_PACKET_FLAG_FRAGMENT_REPAIR)) ==
+          (ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT | ENET_PACKET_FLAG_FRAGMENT_REPAIR) && channel -> outgoingUnreliableSequenceNumber < 0xFFFF)
+        return enet_peer_send_repair(peer, channelID, packet, fragmentLength);
+      /* wgodot-changes::end */
       enet_uint32 fragmentCount = (packet -> dataLength + fragmentLength - 1) / fragmentLength,
              fragmentNumber,
              fragmentOffset;
@@ -244,11 +255,15 @@ enet_peer_receive (ENetPeer * peer, enet_uint8 * channelID)
 
    -- packet -> referenceCount;
 
+   /* wgodot-changes::begin */
+   enet_repair_release(peer, incomingCommand);
+   /* wgodot-changes::end */
    if (incomingCommand -> fragments != NULL)
      enet_free (incomingCommand -> fragments);
 
    enet_free (incomingCommand);
 
+   ENET_TRACE(enet_trace_packet(peer->host, ENET_TRACE_DELIVER, packet, 0));
    peer -> totalWaitingData -= packet -> dataLength;
 
    return packet;
@@ -276,9 +291,7 @@ enet_peer_reset_outgoing_commands (ENetList * queue)
 }
 
 static void
-/* wgodot-changes::begin */
 enet_peer_remove_incoming_commands (ENetPeer * peer, ENetList * queue, ENetListIterator startCommand, ENetListIterator endCommand, ENetIncomingCommand * excludeCommand)
-/* wgodot-changes::end */
 {
     ENetListIterator currentCommand;    
     
@@ -299,7 +312,17 @@ enet_peer_remove_incoming_commands (ENetPeer * peer, ENetList * queue, ENetListI
           /* Superseded unreliable packets leave the receive queue without
              enet_peer_receive. Release their budget here as well. */
           peer -> totalWaitingData -= incomingCommand -> packet -> dataLength;
+#ifdef ENET_DIAGNOSTICS
+          if ((incomingCommand -> packet -> flags & ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT) &&
+              incomingCommand -> fragmentsRemaining > 0)
+          {
+             ++ peer -> host -> totalIncompletePackets;
+             peer -> host -> totalMissingFragments += incomingCommand -> fragmentsRemaining;
+          }
+#endif
           /* wgodot-changes::end */
+          ENET_TRACE(enet_trace_command(peer->host, ENET_TRACE_INCOMPLETE, peer, &incomingCommand->command,
+              incomingCommand->fragmentsRemaining, ENET_TRACE_SUPERSEDED, 0));
           -- incomingCommand -> packet -> referenceCount;
 
           if (incomingCommand -> packet -> referenceCount == 0)
@@ -309,6 +332,9 @@ enet_peer_remove_incoming_commands (ENetPeer * peer, ENetList * queue, ENetListI
        if (incomingCommand -> fragments != NULL)
          enet_free (incomingCommand -> fragments);
 
+       /* wgodot-changes::begin */
+       enet_repair_release(peer, incomingCommand);
+       /* wgodot-changes::end */
        enet_free (incomingCommand);
     }
 }
@@ -316,9 +342,7 @@ enet_peer_remove_incoming_commands (ENetPeer * peer, ENetList * queue, ENetListI
 static void
 enet_peer_reset_incoming_commands (ENetPeer * peer, ENetList * queue)
 {
-    /* wgodot-changes::begin */
-    enet_peer_remove_incoming_commands (peer, queue, enet_list_begin (queue), enet_list_end (queue), NULL);
-    /* wgodot-changes::end */
+    enet_peer_remove_incoming_commands(peer, queue, enet_list_begin (queue), enet_list_end (queue), NULL);
 }
  
 void
@@ -436,17 +460,12 @@ enet_peer_reset (ENetPeer * peer)
     peer -> incomingUnsequencedGroup = 0;
     peer -> outgoingUnsequencedGroup = 0;
     peer -> eventData = 0;
-    /* wgodot-changes::begin */
-    /* Reset the receive budget and dispatch flags after freeing the queues. */
-    /* wgodot-changes::end */
 
     memset (peer -> unsequencedWindow, 0, sizeof (peer -> unsequencedWindow));
     
     enet_peer_reset_queues (peer);
-    /* wgodot-changes::begin */
     peer -> totalWaitingData = 0;
     peer -> flags = 0;
-    /* wgodot-changes::end */
 }
 
 /** Sends a ping request to a peer.
@@ -681,7 +700,11 @@ enet_peer_setup_outgoing_command (ENetPeer * peer, ENetOutgoingCommand * outgoin
         }
         else
         {
-           if (outgoingCommand -> fragmentOffset == 0)
+           /* wgodot-changes::begin */
+           if (outgoingCommand -> fragmentOffset == 0 &&
+               ((outgoingCommand -> command.header.command & ENET_PROTOCOL_COMMAND_MASK) != ENET_PROTOCOL_COMMAND_SEND_REPAIR_FRAGMENT ||
+                ENET_NET_TO_HOST_32(outgoingCommand -> command.sendFragment.fragmentNumber) == 0))
+           /* wgodot-changes::end */
              ++ channel -> outgoingUnreliableSequenceNumber;
 
            outgoingCommand -> reliableSequenceNumber = channel -> outgoingReliableSequenceNumber;
@@ -708,6 +731,13 @@ enet_peer_setup_outgoing_command (ENetPeer * peer, ENetOutgoingCommand * outgoin
     default:
         break;
     }
+
+    /* wgodot-changes::begin */
+    ENET_TRACE(enet_trace_command(peer->host, ENET_TRACE_QUEUE, peer, &outgoingCommand->command,
+        (uintptr_t)outgoingCommand->packet, 0, 1));
+    if (outgoingCommand->packet && outgoingCommand->fragmentOffset == 0)
+        ENET_TRACE(enet_trace_packet(peer->host, ENET_TRACE_QUEUE, outgoingCommand->packet, 0));
+    /* wgodot-changes::end */
 
     if ((outgoingCommand -> command.header.command & ENET_PROTOCOL_COMMAND_FLAG_ACKNOWLEDGE) != 0 &&
         outgoingCommand -> packet != NULL)
@@ -815,9 +845,7 @@ enet_peer_dispatch_incoming_unreliable_commands (ENetPeer * peer, ENetChannel * 
        droppedCommand = currentCommand;
     }
 
-    /* wgodot-changes::begin */
     enet_peer_remove_incoming_commands (peer, & channel -> incomingUnreliableCommands, enet_list_begin (& channel -> incomingUnreliableCommands), droppedCommand, queuedCommand);
-    /* wgodot-changes::end */
 }
 
 void
@@ -921,6 +949,9 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
 
     case ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE:
     case ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE_FRAGMENT:
+    /* wgodot-changes::begin */
+    case ENET_PROTOCOL_COMMAND_SEND_REPAIR_FRAGMENT:
+    /* wgodot-changes::end */
        unreliableSequenceNumber = ENET_NET_TO_HOST_16 (command -> sendUnreliable.unreliableSequenceNumber);
 
        if (reliableSequenceNumber == channel -> incomingReliableSequenceNumber && 
@@ -971,9 +1002,10 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
 
     /* wgodot-changes::begin */
     /* Missing fragments must not permanently occupy the entire receive budget.
-       Under pressure, a newer unreliable message can replace older incomplete
+       Under pressure, a newer message can replace older incomplete
        messages in its channel. Never evict reliable or completed packets. */
-    if ((flags & ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT) && dataLength <= peer -> host -> maximumWaitingData)
+    if ((flags & (ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT | ENET_PACKET_FLAG_RELIABLE)) &&
+        dataLength <= peer -> host -> maximumWaitingData)
     {
        ENetListIterator cursor = enet_list_begin (& channel -> incomingUnreliableCommands);
        while (cursor != enet_list_end (& channel -> incomingUnreliableCommands) &&
@@ -981,8 +1013,10 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
        {
           ENetIncomingCommand * stale = (ENetIncomingCommand *) cursor;
           ENetListIterator next = enet_list_next (cursor);
-          if (stale -> fragmentsRemaining > 0 && stale -> reliableSequenceNumber == reliableSequenceNumber &&
-              stale -> unreliableSequenceNumber < unreliableSequenceNumber)
+          enet_uint16 staleDistance = (enet_uint16) (stale -> reliableSequenceNumber - channel -> incomingReliableSequenceNumber);
+          enet_uint16 newDistance = (enet_uint16) (reliableSequenceNumber - channel -> incomingReliableSequenceNumber);
+          if (stale -> fragmentsRemaining > 0 && (staleDistance < newDistance ||
+              (staleDistance == newDistance && stale -> unreliableSequenceNumber < unreliableSequenceNumber)))
           {
              if (currentCommand == cursor)
                currentCommand = enet_list_previous (cursor);
@@ -994,12 +1028,20 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
     /* Include this packet before allocation; the limit is a byte budget. */
     if (peer -> totalWaitingData >= peer -> host -> maximumWaitingData ||
         dataLength > peer -> host -> maximumWaitingData - peer -> totalWaitingData)
+    {
+      ENET_TRACE(enet_trace_command(peer->host, ENET_TRACE_REJECT, peer, command,
+          peer->totalWaitingData, ENET_TRACE_WAITING_BUDGET, 0));
       goto notifyError;
+    }
     /* wgodot-changes::end */
 
     packet = enet_packet_create (data, dataLength, flags);
     if (packet == NULL)
+    {
+      ENET_TRACE(enet_trace_command(peer->host, ENET_TRACE_REJECT, peer, command,
+          dataLength, ENET_TRACE_ALLOCATION, 0));
       goto notifyError;
+    }
 
     incomingCommand = (ENetIncomingCommand *) enet_malloc (sizeof (ENetIncomingCommand));
     if (incomingCommand == NULL)
@@ -1012,6 +1054,11 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
     incomingCommand -> fragmentsRemaining = fragmentCount;
     incomingCommand -> packet = packet;
     incomingCommand -> fragments = NULL;
+    /* wgodot-changes::begin */
+    incomingCommand -> repairData = NULL;
+    incomingCommand -> repairLength = 0;
+    incomingCommand -> repairFragmentLength = 0;
+    /* wgodot-changes::end */
     
     if (fragmentCount > 0)
     { 

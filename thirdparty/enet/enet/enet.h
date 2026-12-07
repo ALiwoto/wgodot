@@ -122,6 +122,10 @@ typedef enum _ENetPacketFlag
    /** packet will be fragmented using unreliable (instead of reliable) sends
      * if it exceeds the MTU */
    ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT = (1 << 3),
+   /* wgodot-changes::begin */
+   /** Opt-in XOR repair for unreliable fragmentation; requires a supporting peer. */
+   ENET_PACKET_FLAG_FRAGMENT_REPAIR = (1 << 4),
+   /* wgodot-changes::end */
 
    /** whether the packet has been sent from all queues it has been entered into */
    ENET_PACKET_FLAG_SENT = (1<<8)
@@ -194,6 +198,11 @@ typedef struct _ENetIncomingCommand
    enet_uint32      fragmentsRemaining;
    enet_uint32 *    fragments;
    ENetPacket *     packet;
+   /* wgodot-changes::begin */
+   enet_uint8 *    repairData;
+   size_t          repairLength;
+   enet_uint32     repairFragmentLength;
+   /* wgodot-changes::end */
 } ENetIncomingCommand;
 
 typedef enum _ENetPeerState
@@ -400,12 +409,29 @@ typedef struct _ENetHost
    enet_uint32          totalSentPackets;            /**< total UDP packets sent, user should reset to 0 as needed to prevent overflow */
    enet_uint32          totalReceivedData;           /**< total data received, user should reset to 0 as needed to prevent overflow */
    enet_uint32          totalReceivedPackets;        /**< total UDP packets received, user should reset to 0 as needed to prevent overflow */
+   /* wgodot-changes::begin */
+   struct _ENetTrace *  trace; /* Service-thread-only, null outside diagnostic capture. */
+   enet_uint32          totalRecoveredFragments;
+   enet_uint32          totalSendWouldBlock;
+   enet_uint32          totalIncompletePackets;
+   enet_uint32          totalMissingFragments;
+   enet_uint32          totalReceiveLimitHits;
+   /* Retain exactly one unsent datagram when the local socket is full. */
+   ENetAddress          pendingAddress;
+   size_t               pendingPacketLength;
+   enet_uint8           pendingPacket [ENET_PROTOCOL_MAXIMUM_MTU];
+   /* wgodot-changes::end */
    ENetInterceptCallback intercept;                  /**< callback the user can set to intercept received raw UDP packets */
    size_t               connectedPeers;
    size_t               bandwidthLimitedPeers;
    size_t               duplicatePeers;              /**< optional number of allowed peers from duplicate IPs, defaults to ENET_PROTOCOL_MAXIMUM_PEER_ID */
    size_t               maximumPacketSize;           /**< the maximum allowable packet size that may be sent or received on a peer */
    size_t               maximumWaitingData;          /**< the maximum aggregate amount of buffer space a peer may use waiting for packets to be delivered */
+   /* MyWuwa: optional datagram pacing; zero rate preserves ENet's default. */
+   enet_uint32          pacingRate;
+   enet_uint32          pacingBurst;
+   enet_uint32          pacingEpoch;
+   unsigned long long   pacingCredit;                /**< byte credits scaled by 1000 */
 } ENetHost;
 
 /**
@@ -576,6 +602,7 @@ ENET_API ENetPeer * enet_host_connect (ENetHost *, const ENetAddress *, size_t, 
 ENET_API int        enet_host_check_events (ENetHost *, ENetEvent *);
 ENET_API int        enet_host_service (ENetHost *, ENetEvent *, enet_uint32);
 ENET_API void       enet_host_flush (ENetHost *);
+ENET_API void       enet_host_pace (ENetHost *, enet_uint32, enet_uint32);
 ENET_API void       enet_host_broadcast (ENetHost *, enet_uint8, ENetPacket *);
 ENET_API void       enet_host_compress (ENetHost *, const ENetCompressor *);
 ENET_API int        enet_host_compress_with_range_coder (ENetHost * host);

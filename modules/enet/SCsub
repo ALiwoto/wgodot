@@ -5,6 +5,10 @@ Import("env")
 Import("env_modules")
 
 env_enet = env_modules.Clone()
+# wgodot-changes::begin
+if env["enet_diagnostics"]:
+    env_enet.Append(CPPDEFINES=["ENET_DIAGNOSTICS"])
+# wgodot-changes::end
 
 # Thirdparty source files
 
@@ -21,6 +25,10 @@ if env["builtin_enet"]:
         "packet.c",
         "peer.c",
         "protocol.c",
+        # wgodot-changes::begin
+        "repair.c",
+        "trace.c",
+        # wgodot-changes::end
     ]
     thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]
 

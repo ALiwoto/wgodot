@@ -1,9 +1,28 @@
 // wgodot-changes::file
 #include "openxr_composition_layer_projection.h"
-#include "core/object/class_db.h"
 
 #include "../extensions/openxr_composition_layer_extension.h"
+#include "../frame_trace.h"
+
+#include "core/object/callable_mp.h"
+#include "core/object/class_db.h"
 #include "scene/resources/mesh.h"
+#include "servers/rendering/rendering_server.h"
+
+void OpenXRCompositionLayerProjection::set_diagnostics(bool p_enabled) {
+	OpenXRFrameTrace::enable(p_enabled);
+}
+
+void OpenXRCompositionLayerProjection::set_diagnostic_frame(int64_t p_frame) {
+#ifdef OPENXR_STREAM_DIAGNOSTICS
+	// Ordered with set_views and the viewport draw on the render command queue.
+	RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(&OpenXRFrameTrace::source).bind(p_frame));
+#endif
+}
+
+PackedInt64Array OpenXRCompositionLayerProjection::take_diagnostics() {
+	return OpenXRFrameTrace::take();
+}
 
 OpenXRCompositionLayerProjection::OpenXRCompositionLayerProjection() {
 	if (composition_layer_extension) {
@@ -13,6 +32,9 @@ OpenXRCompositionLayerProjection::OpenXRCompositionLayerProjection() {
 }
 
 void OpenXRCompositionLayerProjection::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_diagnostics", "enabled"), &OpenXRCompositionLayerProjection::set_diagnostics);
+	ClassDB::bind_method(D_METHOD("set_diagnostic_frame", "frame"), &OpenXRCompositionLayerProjection::set_diagnostic_frame);
+	ClassDB::bind_method(D_METHOD("take_diagnostics"), &OpenXRCompositionLayerProjection::take_diagnostics);
 	ClassDB::bind_method(D_METHOD("set_views", "left_pose", "left_fov", "right_pose", "right_fov"), &OpenXRCompositionLayerProjection::set_views);
 }
 

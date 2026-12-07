@@ -23,7 +23,14 @@ env.scene_sources += thirdparty_obj
 
 scene_obj = []
 
-env.add_source_files(scene_obj, "*.cpp")
+# wgodot-changes::begin
+sources = [source for source in env.Glob("*.cpp") if source.name != "video_stream_decoder.cpp"]
+env.add_source_files(scene_obj, sources)
+video_env = env.Clone()
+if env.get("enet_diagnostics", False):
+    video_env.Append(CPPDEFINES=["STREAM_DIAGNOSTICS"])
+video_env.add_source_files(scene_obj, "video_stream_decoder.cpp")
+# wgodot-changes::end
 env.scene_sources += scene_obj
 
 # Needed to force rebuilding the scene files when the thirdparty code is updated.

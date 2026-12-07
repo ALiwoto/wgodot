@@ -8,6 +8,12 @@
 #include "enet/utility.h"
 #include "enet/time.h"
 #include "enet/enet.h"
+/* wgodot-changes::begin */
+#include "enet/trace.h"
+/* wgodot-changes::end */
+/* wgodot-changes::begin */
+#include "enet/repair.h"
+/* wgodot-changes::end */
 
 static const size_t commandSizes [ENET_PROTOCOL_COMMAND_COUNT] =
 {
@@ -23,6 +29,9 @@ static const size_t commandSizes [ENET_PROTOCOL_COMMAND_COUNT] =
     sizeof (ENetProtocolSendUnsequenced),
     sizeof (ENetProtocolBandwidthLimit),
     sizeof (ENetProtocolThrottleConfigure),
+    /* wgodot-changes::begin */
+    sizeof (ENetProtocolSendFragment),
+    /* wgodot-changes::end */
     sizeof (ENetProtocolSendFragment)
 };
 
@@ -179,6 +188,7 @@ enet_protocol_remove_sent_unreliable_commands (ENetPeer * peer, ENetList * sentU
            if (outgoingCommand -> packet -> referenceCount == 0)
            {
               outgoingCommand -> packet -> flags |= ENET_PACKET_FLAG_SENT;
+              ENET_TRACE(enet_trace_packet(peer->host, ENET_TRACE_RELEASE, outgoingCommand->packet, 0));
  
               enet_packet_destroy (outgoingCommand -> packet);
            }
@@ -647,6 +657,10 @@ enet_protocol_handle_send_fragment (ENetHost * host, ENetPeer * peer, const ENet
 static int
 enet_protocol_handle_send_unreliable_fragment (ENetHost * host, ENetPeer * peer, const ENetProtocol * command, enet_uint8 ** currentData)
 {
+    /* wgodot-changes::begin */
+    int repair = (command -> header.command & ENET_PROTOCOL_COMMAND_MASK) == ENET_PROTOCOL_COMMAND_SEND_REPAIR_FRAGMENT;
+    enet_uint32 repairSize = 0;
+    /* wgodot-changes::end */
     enet_uint32 fragmentNumber,
            fragmentCount,
            fragmentOffset,
@@ -661,14 +675,20 @@ enet_protocol_handle_send_unreliable_fragment (ENetHost * host, ENetPeer * peer,
 
     if (command -> header.channelID >= peer -> channelCount ||
         (peer -> state != ENET_PEER_STATE_CONNECTED && peer -> state != ENET_PEER_STATE_DISCONNECT_LATER))
-      return -1;
+      {
+          ENET_TRACE(enet_trace_command(host, ENET_TRACE_REJECT, peer, command, 0, ENET_TRACE_CHANNEL_STATE, 0));
+          return -1;
+      }
 
     fragmentLength = ENET_NET_TO_HOST_16 (command -> sendFragment.dataLength);
     * currentData += fragmentLength;
     if (fragmentLength > host -> maximumPacketSize ||
         * currentData < host -> receivedData ||
         * currentData > & host -> receivedData [host -> receivedDataLength])
-      return -1;
+      {
+          ENET_TRACE(enet_trace_command(host, ENET_TRACE_REJECT, peer, command, 0, ENET_TRACE_DATA_LENGTH, 0));
+          return -1;
+      }
 
     channel = & peer -> channels [command -> header.channelID];
     reliableSequenceNumber = command -> header.reliableSequenceNumber;
@@ -681,26 +701,45 @@ enet_protocol_handle_send_unreliable_fragment (ENetHost * host, ENetPeer * peer,
       reliableWindow += ENET_PEER_RELIABLE_WINDOWS;
 
     if (reliableWindow < currentWindow || reliableWindow >= currentWindow + ENET_PEER_FREE_RELIABLE_WINDOWS - 1)
-      return 0;
+      {
+          ENET_TRACE(enet_trace_command(host, ENET_TRACE_REJECT, peer, command, 0, ENET_TRACE_WINDOW, 0));
+          return 0;
+      }
 
     if (reliableSequenceNumber == channel -> incomingReliableSequenceNumber &&
         startSequenceNumber <= channel -> incomingUnreliableSequenceNumber)
-      return 0;
+      {
+          ENET_TRACE(enet_trace_command(host, ENET_TRACE_REJECT, peer, command, 0, ENET_TRACE_STALE, 0));
+          return 0;
+      }
 
     fragmentNumber = ENET_NET_TO_HOST_32 (command -> sendFragment.fragmentNumber);
     fragmentCount = ENET_NET_TO_HOST_32 (command -> sendFragment.fragmentCount);
     fragmentOffset = ENET_NET_TO_HOST_32 (command -> sendFragment.fragmentOffset);
     totalLength = ENET_NET_TO_HOST_32 (command -> sendFragment.totalLength);
 
-    if (fragmentCount > ENET_PROTOCOL_MAXIMUM_FRAGMENT_COUNT ||
-        fragmentNumber >= fragmentCount ||
-        totalLength > host -> maximumPacketSize ||
-        /* wgodot-changes::begin */
-        totalLength < fragmentCount ||
-        /* wgodot-changes::end */
-        fragmentOffset >= totalLength ||
-        fragmentLength > totalLength - fragmentOffset)
-      return -1;
+    /* wgodot-changes::begin */
+    if (fragmentCount > ENET_PROTOCOL_MAXIMUM_FRAGMENT_COUNT || totalLength > host -> maximumPacketSize ||
+        totalLength < fragmentCount)
+      {
+          ENET_TRACE(enet_trace_command(host, ENET_TRACE_REJECT, peer, command, 0, ENET_TRACE_FRAGMENT_LAYOUT, 0));
+          return -1;
+      }
+    if (repair)
+    {
+       repairSize = enet_repair_fragment_size(command);
+       if (!repairSize)
+         {
+             ENET_TRACE(enet_trace_command(host, ENET_TRACE_REJECT, peer, command, 0, ENET_TRACE_FRAGMENT_LAYOUT, 0));
+             return -1;
+         }
+    }
+    else if (fragmentNumber >= fragmentCount || fragmentOffset >= totalLength || fragmentLength > totalLength - fragmentOffset)
+      {
+          ENET_TRACE(enet_trace_command(host, ENET_TRACE_REJECT, peer, command, 0, ENET_TRACE_FRAGMENT_LAYOUT, 0));
+          return -1;
+      }
+    /* wgodot-changes::end */
 
     for (currentCommand = enet_list_previous (enet_list_end (& channel -> incomingUnreliableCommands));
          currentCommand != enet_list_end (& channel -> incomingUnreliableCommands);
@@ -728,10 +767,15 @@ enet_protocol_handle_send_unreliable_fragment (ENetHost * host, ENetPeer * peer,
           if (incomingCommand -> unreliableSequenceNumber < startSequenceNumber)
             break;
 
-          if ((incomingCommand -> command.header.command & ENET_PROTOCOL_COMMAND_MASK) != ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE_FRAGMENT ||
+          /* wgodot-changes::begin */
+          if ((incomingCommand -> command.header.command & ENET_PROTOCOL_COMMAND_MASK) != (command -> header.command & ENET_PROTOCOL_COMMAND_MASK) ||
               totalLength != incomingCommand -> packet -> dataLength ||
               fragmentCount != incomingCommand -> fragmentCount)
-            return -1;
+            {
+                ENET_TRACE(enet_trace_command(host, ENET_TRACE_REJECT, peer, command, 0, ENET_TRACE_FRAME_MISMATCH, 0));
+                return -1;
+            }
+          /* wgodot-changes::end */
 
           startCommand = incomingCommand;
           break;
@@ -740,14 +784,31 @@ enet_protocol_handle_send_unreliable_fragment (ENetHost * host, ENetPeer * peer,
 
     if (startCommand == NULL)
     {
-       startCommand = enet_peer_queue_incoming_command (peer, command, NULL, totalLength, ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT, fragmentCount);
+       /* wgodot-changes::begin */
+       startCommand = enet_peer_queue_incoming_command (peer, command, NULL, totalLength,
+           ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT | (repair ? ENET_PACKET_FLAG_FRAGMENT_REPAIR : 0), fragmentCount);
+       /* wgodot-changes::end */
        if (startCommand == NULL)
-         return -1;
+         {
+             ENET_TRACE(enet_trace_command(host, ENET_TRACE_REJECT, peer, command, 0, ENET_TRACE_QUEUE_REJECTED, 0));
+             return -1;
+         }
     }
 
+    /* wgodot-changes::begin */
+    if (repair)
+    {
+       int result = enet_repair_receive(peer, startCommand, command, repairSize);
+       ENET_TRACE(enet_trace_command(host, ENET_TRACE_REPAIR, peer, command, startCommand->fragmentsRemaining, result, 0));
+       if (result > 0)
+         enet_peer_dispatch_incoming_unreliable_commands(peer, channel, NULL);
+       return result < 0 ? -1 : 0;
+    }
+    /* wgodot-changes::end */
     if ((startCommand -> fragments [fragmentNumber / 32] & (1 << (fragmentNumber % 32))) == 0)
     {
        -- startCommand -> fragmentsRemaining;
+       ENET_TRACE(enet_trace_command(host, ENET_TRACE_FRAGMENT, peer, command, startCommand->fragmentsRemaining, 0, 0));
 
        startCommand -> fragments [fragmentNumber / 32] |= (1 << (fragmentNumber % 32));
 
@@ -762,6 +823,8 @@ enet_protocol_handle_send_unreliable_fragment (ENetHost * host, ENetPeer * peer,
           enet_peer_dispatch_incoming_unreliable_commands (peer, channel, NULL);
     }
 
+    else
+        ENET_TRACE(enet_trace_command(host, ENET_TRACE_DUPLICATE, peer, command, 0, 0, 0));
     return 0;
 }
 
@@ -1022,7 +1085,10 @@ enet_protocol_handle_incoming_commands (ENetHost * host, ENetEvent * event)
     enet_uint8 sessionID;
 
     if (host -> receivedDataLength < (size_t) & ((ENetProtocolHeader *) 0) -> sentTime)
-      return 0;
+      {
+          ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, 0, ENET_TRACE_SHORT_HEADER, 0));
+          return 0;
+      }
 
     header = (ENetProtocolHeader *) host -> receivedData;
 
@@ -1037,14 +1103,20 @@ enet_protocol_handle_incoming_commands (ENetHost * host, ENetEvent * event)
 
     /* wgodot-changes::begin */
     if (headerSize > host -> receivedDataLength)
-      return 0;
+      {
+          ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, 0, ENET_TRACE_SHORT_HEADER, 0));
+          return 0;
+      }
     /* wgodot-changes::end */
 
     if (peerID == ENET_PROTOCOL_MAXIMUM_PEER_ID)
       peer = NULL;
     else
     if (peerID >= host -> peerCount)
-      return 0;
+      {
+          ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, 0, ENET_TRACE_PEER, 0));
+          return 0;
+      }
     else
     {
        peer = & host -> peers [peerID];
@@ -1055,14 +1127,20 @@ enet_protocol_handle_incoming_commands (ENetHost * host, ENetEvent * event)
              host -> receivedAddress.port != peer -> address.port) ||
            (peer -> outgoingPeerID < ENET_PROTOCOL_MAXIMUM_PEER_ID &&
             sessionID != peer -> incomingSessionID))
-         return 0;
+         {
+             ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, 0, ENET_TRACE_SESSION, 0));
+             return 0;
+         }
     }
  
     if (flags & ENET_PROTOCOL_HEADER_FLAG_COMPRESSED)
     {
         size_t originalSize;
         if (host -> compressor.context == NULL || host -> compressor.decompress == NULL)
-          return 0;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, 0, ENET_TRACE_COMPRESSION, 0));
+              return 0;
+          }
 
         originalSize = host -> compressor.decompress (host -> compressor.context,
                                     host -> receivedData + headerSize, 
@@ -1070,7 +1148,10 @@ enet_protocol_handle_incoming_commands (ENetHost * host, ENetEvent * event)
                                     host -> packetData [1] + headerSize, 
                                     sizeof (host -> packetData [1]) - headerSize);
         if (originalSize <= 0 || originalSize > sizeof (host -> packetData [1]) - headerSize)
-          return 0;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, 0, ENET_TRACE_COMPRESSION, 0));
+              return 0;
+          }
 
         memcpy (host -> packetData [1], header, headerSize);
         host -> receivedData = host -> packetData [1];
@@ -1092,7 +1173,10 @@ enet_protocol_handle_incoming_commands (ENetHost * host, ENetEvent * event)
         buffer.dataLength = host -> receivedDataLength;
 
         if (host -> checksum (& buffer, 1) != desiredChecksum)
-          return 0;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, 0, ENET_TRACE_CHECKSUM, 0));
+              return 0;
+          }
     }
        
     if (peer != NULL)
@@ -1112,15 +1196,24 @@ enet_protocol_handle_incoming_commands (ENetHost * host, ENetEvent * event)
        command = (ENetProtocol *) currentData;
 
        if (currentData + sizeof (ENetProtocolCommandHeader) > & host -> receivedData [host -> receivedDataLength])
-         break;
+       {
+          ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_SIZE, 0));
+          break;
+       }
 
        commandNumber = command -> header.command & ENET_PROTOCOL_COMMAND_MASK;
-       if (commandNumber >= ENET_PROTOCOL_COMMAND_COUNT) 
-         break;
+       if (commandNumber >= ENET_PROTOCOL_COMMAND_COUNT)
+       {
+          ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_SIZE, commandNumber));
+          break;
+       }
        
        commandSize = commandSizes [commandNumber];
        if (commandSize == 0 || currentData + commandSize > & host -> receivedData [host -> receivedDataLength])
-         break;
+       {
+          ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_SIZE, commandNumber));
+          break;
+       }
 
        currentData += commandSize;
 
@@ -1129,69 +1222,112 @@ enet_protocol_handle_incoming_commands (ENetHost * host, ENetEvent * event)
          
        command -> header.reliableSequenceNumber = ENET_NET_TO_HOST_16 (command -> header.reliableSequenceNumber);
 
+       ENET_TRACE(enet_trace_command(host, ENET_TRACE_RECEIVE_COMMAND, peer, command, 0, 0, 0));
        switch (commandNumber)
        {
        case ENET_PROTOCOL_COMMAND_ACKNOWLEDGE:
           if (enet_protocol_handle_acknowledge (host, event, peer, command))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_CONNECT:
           if (peer != NULL)
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           peer = enet_protocol_handle_connect (host, header, command);
           if (peer == NULL)
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_VERIFY_CONNECT:
           if (enet_protocol_handle_verify_connect (host, event, peer, command))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_DISCONNECT:
           if (enet_protocol_handle_disconnect (host, peer, command))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_PING:
           if (enet_protocol_handle_ping (host, peer, command))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_SEND_RELIABLE:
           if (enet_protocol_handle_send_reliable (host, peer, command, & currentData))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE:
           if (enet_protocol_handle_send_unreliable (host, peer, command, & currentData))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_SEND_UNSEQUENCED:
           if (enet_protocol_handle_send_unsequenced (host, peer, command, & currentData))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_SEND_FRAGMENT:
           if (enet_protocol_handle_send_fragment (host, peer, command, & currentData))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_BANDWIDTH_LIMIT:
           if (enet_protocol_handle_bandwidth_limit (host, peer, command))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_THROTTLE_CONFIGURE:
           if (enet_protocol_handle_throttle_configure (host, peer, command))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        case ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE_FRAGMENT:
+       /* wgodot-changes::begin */
+       case ENET_PROTOCOL_COMMAND_SEND_REPAIR_FRAGMENT:
+       /* wgodot-changes::end */
           if (enet_protocol_handle_send_unreliable_fragment (host, peer, command, & currentData))
-            goto commandError;
+          {
+              ENET_TRACE(enet_trace_mark(host, ENET_TRACE_REJECT, currentData - host->receivedData, ENET_TRACE_COMMAND_HANDLER, commandNumber));
+              goto commandError;
+          }
           break;
 
        default:
@@ -1299,6 +1435,11 @@ enet_protocol_receive_incoming_commands (ENetHost * host, ENetEvent * event)
        }
     }
 
+    /* wgodot-changes::begin */
+#ifdef ENET_DIAGNOSTICS
+    ++ host -> totalReceiveLimitHits;
+#endif
+    /* wgodot-changes::end */
     return 0;
 }
 
@@ -1488,6 +1629,15 @@ enet_protocol_check_outgoing_commands (ENetHost * host, ENetPeer * peer, ENetLis
        }
 
        commandSize = commandSizes [outgoingCommand -> command.header.command & ENET_PROTOCOL_COMMAND_MASK];
+       /* MyWuwa: keep unsent fragments queued when this datagram's pacing
+          allowance is spent. ACKs and protocol control can still progress. */
+       if (outgoingCommand -> packet != NULL && host -> pacingRate &&
+           (host -> packetSize + commandSize + outgoingCommand -> fragmentLength) * 1000ULL > host -> pacingCredit)
+       {
+          ENET_TRACE(enet_trace_command(host, ENET_TRACE_PACING, peer, &outgoingCommand->command,
+              host->pacingCredit, host->packetSize, 1));
+          break;
+       }
        if (command >= & host -> commands [sizeof (host -> commands) / sizeof (ENetProtocol)] ||
            buffer + 1 >= & host -> buffers [sizeof (host -> buffers) / sizeof (ENetBuffer)] ||
            peer -> mtu - host -> packetSize < commandSize ||
@@ -1526,7 +1676,11 @@ enet_protocol_check_outgoing_commands (ENetHost * host, ENetPeer * peer, ENetLis
        }
        else
        {
-          if (outgoingCommand -> packet != NULL && outgoingCommand -> fragmentOffset == 0)
+          /* wgodot-changes::begin */
+          if (outgoingCommand -> packet != NULL && outgoingCommand -> fragmentOffset == 0 &&
+              ((outgoingCommand -> command.header.command & ENET_PROTOCOL_COMMAND_MASK) != ENET_PROTOCOL_COMMAND_SEND_REPAIR_FRAGMENT ||
+               ENET_NET_TO_HOST_32(outgoingCommand -> command.sendFragment.fragmentNumber) == 0))
+          /* wgodot-changes::end */
           {
              peer -> packetThrottleCounter += ENET_PEER_PACKET_THROTTLE_COUNTER;
              peer -> packetThrottleCounter %= ENET_PEER_PACKET_THROTTLE_SCALE;
@@ -1537,6 +1691,8 @@ enet_protocol_check_outgoing_commands (ENetHost * host, ENetPeer * peer, ENetLis
                             unreliableSequenceNumber = outgoingCommand -> unreliableSequenceNumber;
                 for (;;)
                 {
+                   ENET_TRACE(enet_trace_command(host, ENET_TRACE_THROTTLE_DROP, peer, &outgoingCommand->command,
+                       (uintptr_t)outgoingCommand->packet, peer->packetThrottle, 1));
                    -- outgoingCommand -> packet -> referenceCount;
 
                    if (outgoingCommand -> packet -> referenceCount == 0)
@@ -1572,6 +1728,8 @@ enet_protocol_check_outgoing_commands (ENetHost * host, ENetPeer * peer, ENetLis
        host -> packetSize += buffer -> dataLength;
 
        * command = outgoingCommand -> command;
+       ENET_TRACE(enet_trace_command(host, ENET_TRACE_SELECT, peer, command,
+           (uintptr_t)outgoingCommand->packet, 0, 1));
 
        if (outgoingCommand -> packet != NULL)
        {
@@ -1613,6 +1771,41 @@ enet_protocol_send_outgoing_commands (ENetHost * host, ENetEvent * event, int ch
     ENetList sentUnreliableCommands;
 
     enet_list_clear (& sentUnreliableCommands);
+
+    /* wgodot-changes::begin */
+    /* A would-block result means the datagram never left this process. Retry
+       the saved bytes before constructing another datagram; no ACK or sleep
+       is involved, and receive processing still runs while the socket is full. */
+    if (host -> pendingPacketLength)
+    {
+       ENetBuffer pending;
+       pending.data = host -> pendingPacket;
+       pending.dataLength = host -> pendingPacketLength;
+       sentLength = enet_socket_send (host -> socket, & host -> pendingAddress, & pending, 1);
+       if (sentLength < 0)
+         return -1;
+       if (sentLength == 0)
+       {
+#ifdef ENET_DIAGNOSTICS
+          ++ host -> totalSendWouldBlock;
+#endif
+          return 0;
+       }
+       host -> totalSentData += sentLength;
+       ++ host -> totalSentPackets;
+       host -> pendingPacketLength = 0;
+    }
+    /* wgodot-changes::end */
+
+    /* MyWuwa: refill once per service/flush call; idle time never permits an
+       unbounded burst. ENet time differences also handle the clock wrapping. */
+    if (host -> pacingRate)
+    {
+       unsigned long long credit = host -> pacingCredit +
+           (unsigned long long) ENET_TIME_DIFFERENCE (host -> serviceTime, host -> pacingEpoch) * host -> pacingRate;
+       host -> pacingCredit = ENET_MIN (credit, (unsigned long long) host -> pacingBurst * 1000);
+       host -> pacingEpoch = host -> serviceTime;
+    }
 
     for (int sendPass = 0, continueSending = 0; sendPass <= continueSending; ++ sendPass)
     for (ENetPeer * currentPeer = host -> peers;
@@ -1733,14 +1926,44 @@ enet_protocol_send_outgoing_commands (ENetHost * host, ENetEvent * event, int ch
 
         sentLength = enet_socket_send (host -> socket, & currentPeer -> address, host -> buffers, host -> bufferCount);
 
+        /* wgodot-changes::begin */
+        if (sentLength == 0)
+        {
+           size_t offset = 0, index;
+           /* Copy before releasing packet references. This also preserves
+              compressed payloads, checksum, ACKs and their original sequence. */
+           for (index = 0; index < host -> bufferCount; ++ index)
+           {
+              memcpy (host -> pendingPacket + offset, host -> buffers [index].data, host -> buffers [index].dataLength);
+              offset += host -> buffers [index].dataLength;
+           }
+           host -> pendingAddress = currentPeer -> address;
+           host -> pendingPacketLength = offset;
+#ifdef ENET_DIAGNOSTICS
+           ++ host -> totalSendWouldBlock;
+#endif
+        }
+        /* wgodot-changes::end */
         enet_protocol_remove_sent_unreliable_commands (currentPeer, & sentUnreliableCommands);
 
         if (sentLength < 0)
           return -1;
 
-        host -> totalSentData += sentLength;
-        host -> totalSentPackets ++;
+        if (sentLength > 0)
+        {
+           host -> totalSentData += sentLength;
+           host -> totalSentPackets ++;
+        }
+        if (host -> pacingRate)
+        {
+           unsigned long long used = (unsigned long long) host -> packetSize * 1000;
+           host -> pacingCredit = used < host -> pacingCredit ? host -> pacingCredit - used : 0;
+        }
 
+        /* wgodot-changes::begin */
+        if (host -> pendingPacketLength)
+          return 0;
+        /* wgodot-changes::end */
     nextPeer:
         if (currentPeer -> flags & ENET_PEER_FLAG_CONTINUE_SENDING)
           continueSending = sendPass + 1;
@@ -1797,8 +2020,13 @@ enet_host_check_events (ENetHost * host, ENetEvent * event)
     @remarks enet_host_service should be called fairly regularly for adequate performance
     @ingroup host
 */
+#ifdef ENET_DIAGNOSTICS
+static int
+enet_host_service_internal (ENetHost * host, ENetEvent * event, enet_uint32 timeout)
+#else
 int
 enet_host_service (ENetHost * host, ENetEvent * event, enet_uint32 timeout)
+#endif
 {
     enet_uint32 waitCondition;
 
@@ -1924,3 +2152,17 @@ enet_host_service (ENetHost * host, ENetEvent * event, enet_uint32 timeout)
     return 0; 
 }
 
+
+/* wgodot-changes::begin */
+#ifdef ENET_DIAGNOSTICS
+int
+enet_host_service (ENetHost * host, ENetEvent * event, enet_uint32 timeout)
+{
+    int result;
+    ENET_TRACE(enet_trace_mark(host, ENET_TRACE_SERVICE_BEGIN, 0, timeout, 0));
+    result = enet_host_service_internal(host, event, timeout);
+    ENET_TRACE(enet_trace_mark(host, ENET_TRACE_SERVICE_END, 0, event ? event->type : 0, result));
+    return result;
+}
+#endif
+/* wgodot-changes::end */

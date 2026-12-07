@@ -34,6 +34,8 @@
 
 #include "net_socket_unix.h"
 
+#include "core/os/os.h"
+
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -588,7 +590,26 @@ Error NetSocketUnix::recvfrom(uint8_t *p_buffer, int p_len, int &r_read, IPAddre
 	socklen_t len = sizeof(struct sockaddr_storage);
 	memset(&from, 0, len);
 
+	// wgodot-changes::begin
+#ifdef NET_SOCKET_DIAGNOSTICS
+	if (datagram_trace) {
+		datagram_trace->begin_us = OS::get_singleton()->get_ticks_usec();
+	}
+#endif
+	// wgodot-changes::end
 	r_read = ::recvfrom(_sock, p_buffer, p_len, p_peek ? MSG_PEEK : 0, (struct sockaddr *)&from, &len);
+	// wgodot-changes::begin
+#ifdef NET_SOCKET_DIAGNOSTICS
+	if (datagram_trace) {
+		datagram_trace->native_error = r_read < 0 ? errno : 0;
+		datagram_trace->result = r_read;
+		datagram_trace->end_us = OS::get_singleton()->get_ticks_usec();
+		if (datagram_trace->native_error) {
+			errno = datagram_trace->native_error;
+		}
+	}
+#endif
+	// wgodot-changes::end
 
 	if (r_read < 0) {
 		NetError err = _get_socket_error();
@@ -651,7 +672,26 @@ Error NetSocketUnix::sendto(const uint8_t *p_buffer, int p_len, int &r_sent, IPA
 
 	struct sockaddr_storage addr;
 	size_t addr_size = _set_addr_storage(&addr, p_ip, p_port, _ip_type);
+	// wgodot-changes::begin
+#ifdef NET_SOCKET_DIAGNOSTICS
+	if (datagram_trace) {
+		datagram_trace->begin_us = OS::get_singleton()->get_ticks_usec();
+	}
+#endif
+	// wgodot-changes::end
 	r_sent = ::sendto(_sock, p_buffer, p_len, 0, (struct sockaddr *)&addr, addr_size);
+	// wgodot-changes::begin
+#ifdef NET_SOCKET_DIAGNOSTICS
+	if (datagram_trace) {
+		datagram_trace->native_error = r_sent < 0 ? errno : 0;
+		datagram_trace->result = r_sent;
+		datagram_trace->end_us = OS::get_singleton()->get_ticks_usec();
+		if (datagram_trace->native_error) {
+			errno = datagram_trace->native_error;
+		}
+	}
+#endif
+	// wgodot-changes::end
 
 	if (r_sent < 0) {
 		NetError err = _get_socket_error();

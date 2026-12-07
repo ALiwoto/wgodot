@@ -171,6 +171,13 @@ internal class GodotNativeBridge(private val godot: Godot) {
 
 	private fun getGrantedPermissions() = godot.getGrantedPermissions()
 
+	// wgodot-changes::begin
+	// getGrantedPermissions deliberately lists dangerous permissions only.
+	// Native services also need to check normal, install-time permissions.
+	private fun isPermissionGranted(name: String) =
+		godot.context.checkSelfPermission(name) == android.content.pm.PackageManager.PERMISSION_GRANTED
+	// wgodot-changes::end
+
 	/**
 	 * Used by the native code (java_godot_wrapper.h) to vibrate the device.
 	 * @param durationMs

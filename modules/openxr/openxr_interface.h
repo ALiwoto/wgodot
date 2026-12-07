@@ -190,6 +190,7 @@ public:
 	// wgodot-changes::begin
 	int64_t get_tracking_time_ns() const;
 	int64_t get_head_location_flags() const;
+	Error locate_head(int64_t p_time_ns, const Ref<XRPose> &p_pose) const;
 	Vector4 get_view_fov(int p_view) const;
 	Transform3D get_view_offset(int p_view) const;
 	// wgodot-changes::end

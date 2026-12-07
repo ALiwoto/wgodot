@@ -60,6 +60,13 @@ public:
 		HOST_TOTAL_SENT_PACKETS,
 		HOST_TOTAL_RECEIVED_DATA,
 		HOST_TOTAL_RECEIVED_PACKETS,
+		// wgodot-changes::begin
+		HOST_TOTAL_RECOVERED_FRAGMENTS,
+		HOST_TOTAL_INCOMPLETE_PACKETS,
+		HOST_TOTAL_MISSING_FRAGMENTS,
+		HOST_TOTAL_SEND_WOULD_BLOCK,
+		HOST_TOTAL_RECEIVE_LIMIT_HITS,
+		// wgodot-changes::end
 	};
 
 	enum EventType {
@@ -82,6 +89,10 @@ protected:
 
 private:
 	ENetHost *host = nullptr;
+	// wgodot-changes::begin
+	String packet_trace_path;
+	void _finish_expired_trace();
+	// wgodot-changes::end
 	List<Ref<ENetPacketPeer>> peers;
 
 	EventType _parse_event(const ENetEvent &p_event, Event &r_event);
@@ -122,6 +133,9 @@ public:
 	Error set_packet_limits(int p_mtu, int p_max_packet_size, int p_max_waiting_data);
 	Error set_socket_buffer_sizes(int p_receive_bytes, int p_send_bytes);
 	int get_socket_buffer_size(bool p_receive) const;
+	Error start_packet_trace(int p_seconds, const String &p_path, int64_t p_capture_id = 0);
+	Error stop_packet_trace();
+	void record_packet_trace(int p_stage, int64_t p_id, int p_result = 0, int64_t p_time_us = 0);
 	// wgodot-changes::end
 	int check_events(EventType &r_type, Event &r_event);
 	void flush();

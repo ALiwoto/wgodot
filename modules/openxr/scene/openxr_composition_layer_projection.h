@@ -15,6 +15,9 @@ protected:
 	virtual XrStructureType _get_openxr_type() const override { return XR_TYPE_COMPOSITION_LAYER_PROJECTION; }
 
 public:
+	void set_diagnostics(bool p_enabled);
+	void set_diagnostic_frame(int64_t p_frame);
+	PackedInt64Array take_diagnostics();
 	// Poses are in OpenXR reference space, in metres. FOV components are left,
 	// right, up, down angles in radians. Set these with the corresponding image.
 	void set_views(const Transform3D &p_left, const Vector4 &p_left_fov, const Transform3D &p_right, const Vector4 &p_right_fov);

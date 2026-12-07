@@ -29,6 +29,9 @@
 /**************************************************************************/
 
 #include "openxr_composition_layer_extension.h"
+// wgodot-changes::begin
+#include "../frame_trace.h"
+// wgodot-changes::end
 
 #include "openxr_fb_update_swapchain_extension.h"
 
@@ -159,7 +162,13 @@ int OpenXRCompositionLayerExtension::get_composition_layer_count() {
 
 XrCompositionLayerBaseHeader *OpenXRCompositionLayerExtension::get_composition_layer(int p_index) {
 	ERR_FAIL_UNSIGNED_INDEX_V((unsigned int)p_index, registered_composition_layers.size(), nullptr);
-	return registered_composition_layers[p_index]->get_composition_layer();
+	// wgodot-changes::begin
+	auto *layer = registered_composition_layers[p_index]->get_composition_layer();
+	if (registered_composition_layers[p_index]->composition_layer.type == XR_TYPE_COMPOSITION_LAYER_PROJECTION) {
+		XR_STREAM_TRACE(153, layer != nullptr);
+	}
+	return layer;
+	// wgodot-changes::end
 }
 
 int OpenXRCompositionLayerExtension::get_composition_layer_order(int p_index) {
@@ -496,7 +505,7 @@ void OpenXRCompositionLayerExtension::CompositionLayer::set_eye_visibility(EyeVi
 		case XR_TYPE_COMPOSITION_LAYER_PROJECTION: {
 			ERR_FAIL_COND_MSG(eye_visibility != XR_EYE_VISIBILITY_BOTH, "Stereo projection layers contain both eyes.");
 		} break;
-		// wgodot-changes::end
+			// wgodot-changes::end
 
 		case XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR: {
 			composition_layer_cylinder.eyeVisibility = eye_visibility;

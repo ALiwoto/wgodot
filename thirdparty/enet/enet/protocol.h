@@ -35,7 +35,10 @@ typedef enum _ENetProtocolCommand
    ENET_PROTOCOL_COMMAND_BANDWIDTH_LIMIT    = 10,
    ENET_PROTOCOL_COMMAND_THROTTLE_CONFIGURE = 11,
    ENET_PROTOCOL_COMMAND_SEND_UNRELIABLE_FRAGMENT = 12,
-   ENET_PROTOCOL_COMMAND_COUNT              = 13,
+   /* wgodot-changes::begin */
+   ENET_PROTOCOL_COMMAND_SEND_REPAIR_FRAGMENT = 13,
+   ENET_PROTOCOL_COMMAND_COUNT              = 14,
+   /* wgodot-changes::end */
 
    ENET_PROTOCOL_COMMAND_MASK               = 0x0F
 } ENetProtocolCommand;

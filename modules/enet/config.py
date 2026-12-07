@@ -2,6 +2,14 @@ def can_build(env, platform):
     return True
 
 
+# wgodot-changes::begin
+def get_opts(platform):
+    from SCons.Variables import BoolVariable
+
+    return [BoolVariable("enet_diagnostics", "Collect extended ENet diagnostic counters", False)]
+
+
+# wgodot-changes::end
 def configure(env):
     # wgodot-changes::begin
     # Public ENet classes are also included by native game modules.

@@ -5,6 +5,28 @@
 #define ENET_BUILDING_LIB 1
 #include <string.h>
 #include "enet/enet.h"
+/* wgodot-changes::begin */
+#include "enet/trace.h"
+/* wgodot-changes::end */
+#include "enet/utility.h"
+
+/* MyWuwa: pace datagrams without blocking receive, ACK or timeout handling.
+   The caller must keep servicing the host while packets remain queued. */
+void
+enet_host_pace (ENetHost * host, enet_uint32 bytesPerSecond, enet_uint32 burstBytes)
+{
+    if (host -> pacingRate == bytesPerSecond && host -> pacingBurst == burstBytes)
+      return;
+    if (! host -> pacingRate)
+    {
+       host -> pacingEpoch = enet_time_get ();
+       host -> pacingCredit = (unsigned long long) burstBytes * 1000;
+    }
+    host -> pacingRate = bytesPerSecond;
+    host -> pacingBurst = ENET_MAX (burstBytes, ENET_PROTOCOL_MAXIMUM_MTU);
+    if (host -> pacingCredit > (unsigned long long) host -> pacingBurst * 1000)
+      host -> pacingCredit = (unsigned long long) host -> pacingBurst * 1000;
+}
 
 /** @defgroup host ENet host functions
     @{
@@ -96,6 +118,9 @@ enet_host_create (const ENetAddress * address, size_t peerCount, size_t channelL
     host -> totalSentPackets = 0;
     host -> totalReceivedData = 0;
     host -> totalReceivedPackets = 0;
+    /* wgodot-changes::begin */
+    host -> totalRecoveredFragments = 0;
+    /* wgodot-changes::end */
     host -> totalQueued = 0;
 
     host -> connectedPeers = 0;
@@ -145,6 +170,7 @@ enet_host_destroy (ENetHost * host)
     if (host == NULL)
       return;
 
+    ENET_TRACE(enet_trace_destroy(host));
     enet_socket_destroy (host -> socket);
 
     for (currentPeer = host -> peers;

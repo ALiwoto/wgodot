@@ -69,6 +69,9 @@ GodotJavaWrapper::GodotJavaWrapper(JNIEnv *p_env, jobject p_godot_native_bridge)
 	_request_permission = p_env->GetMethodID(godot_native_bridge_class, "requestPermission", "(Ljava/lang/String;)Z");
 	_request_permissions = p_env->GetMethodID(godot_native_bridge_class, "requestPermissions", "()Z");
 	_get_granted_permissions = p_env->GetMethodID(godot_native_bridge_class, "getGrantedPermissions", "()[Ljava/lang/String;");
+	// wgodot-changes::begin
+	_is_permission_granted = p_env->GetMethodID(godot_native_bridge_class, "isPermissionGranted", "(Ljava/lang/String;)Z");
+	// wgodot-changes::end
 	_get_ca_certificates = p_env->GetMethodID(godot_native_bridge_class, "getCACertificates", "()Ljava/lang/String;");
 	_init_input_devices = p_env->GetMethodID(godot_native_bridge_class, "initInputDevices", "()V");
 	_vibrate = p_env->GetMethodID(godot_native_bridge_class, "vibrate", "(II)V");
@@ -407,6 +410,18 @@ bool GodotJavaWrapper::request_permissions() {
 		return false;
 	}
 }
+
+// wgodot-changes::begin
+bool GodotJavaWrapper::is_permission_granted(const String &p_name) const {
+	ERR_FAIL_NULL_V(_is_permission_granted, false);
+	JNIEnv *env = get_jni_env();
+	ERR_FAIL_NULL_V(env, false);
+	jstring name = env->NewStringUTF(p_name.utf8().get_data());
+	const bool granted = env->CallBooleanMethod(godot_native_bridge, _is_permission_granted, name);
+	env->DeleteLocalRef(name);
+	return granted;
+}
+// wgodot-changes::end
 
 Vector<String> GodotJavaWrapper::get_granted_permissions() const {
 	Vector<String> permissions_list;

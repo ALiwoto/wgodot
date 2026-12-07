@@ -3,4 +3,11 @@ from misc.utility.scons_hints import *
 
 Import("env")
 
-env.add_source_files(env.drivers_sources, "*.cpp")
+# wgodot-changes::begin
+sources = [source for source in env.Glob("*.cpp") if source.name != "net_socket_unix.cpp"]
+env.add_source_files(env.drivers_sources, sources)
+socket_env = env.Clone()
+if env.get("enet_diagnostics", False):
+    socket_env.Append(CPPDEFINES=["NET_SOCKET_DIAGNOSTICS"])
+socket_env.add_source_files(env.drivers_sources, "net_socket_unix.cpp")
+# wgodot-changes::end

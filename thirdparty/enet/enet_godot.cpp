@@ -42,10 +42,16 @@
 
 // This must be last for windows to compile (tested with MinGW)
 #include "enet/enet.h"
+// wgodot-changes::begin
+#include "enet/trace.h"
+// wgodot-changes::end
 
 /// Abstract ENet interface for UDP/DTLS.
 class ENetGodotSocket {
 public:
+	// wgodot-changes::begin
+	ENetTrace *trace = nullptr;
+	// wgodot-changes::end
 	virtual Error bind(IPAddress p_ip, uint16_t p_port) = 0;
 	virtual Error get_socket_address(IPAddress *r_ip, uint16_t *r_port) = 0;
 	virtual Error sendto(const uint8_t *p_buffer, int p_len, int &r_sent, IPAddress p_ip, uint16_t p_port) = 0;
@@ -109,7 +115,18 @@ public:
 	}
 
 	Error sendto(const uint8_t *p_buffer, int p_len, int &r_sent, IPAddress p_ip, uint16_t p_port) {
-		return sock->sendto(p_buffer, p_len, r_sent, p_ip, p_port);
+		// wgodot-changes::begin
+#ifdef ENET_DIAGNOSTICS
+		NetSocket::DatagramTrace native;
+		sock->datagram_trace = enet_trace_active(trace) ? &native : nullptr;
+#endif
+		const Error result = sock->sendto(p_buffer, p_len, r_sent, p_ip, p_port);
+#ifdef ENET_DIAGNOSTICS
+		sock->datagram_trace = nullptr;
+		record_native(native, false);
+#endif
+		return result;
+		// wgodot-changes::end
 	}
 
 	Error recvfrom(uint8_t *p_buffer, int p_len, int &r_read, IPAddress &r_ip, uint16_t &r_port) {
@@ -117,8 +134,42 @@ public:
 		if (err != OK) {
 			return err;
 		}
-		return sock->recvfrom(p_buffer, p_len, r_read, r_ip, r_port);
+		// wgodot-changes::begin
+#ifdef ENET_DIAGNOSTICS
+		NetSocket::DatagramTrace native;
+		sock->datagram_trace = enet_trace_active(trace) ? &native : nullptr;
+#endif
+		const Error result = sock->recvfrom(p_buffer, p_len, r_read, r_ip, r_port);
+#ifdef ENET_DIAGNOSTICS
+		sock->datagram_trace = nullptr;
+		if (result == OK && r_read > 0) {
+			ENetBuffer buffer{ p_buffer, size_t(r_read) };
+			enet_trace_datagram(trace, ENET_TRACE_SOCKET_RECEIVE, &buffer, 1, r_read, 0);
+		}
+		record_native(native, true);
+#endif
+		return result;
+		// wgodot-changes::end
 	}
+
+	// wgodot-changes::begin
+#ifdef ENET_DIAGNOSTICS
+	void record_native(const NetSocket::DatagramTrace &native, bool receive) {
+		if (!native.begin_us) {
+			return;
+		}
+		ENetTraceRecord record{};
+		record.time_ns = native.begin_us * 1000;
+		record.event = receive ? ENET_TRACE_RECV_CALL_BEGIN : ENET_TRACE_HOOK_FORWARD;
+		enet_trace_emit(trace, record);
+		record.time_ns = native.end_us * 1000;
+		record.event = receive ? ENET_TRACE_RECV_CALL_END : ENET_TRACE_HOOK_RETURN;
+		record.result = native.result;
+		record.detail = native.native_error;
+		enet_trace_emit(trace, record);
+	}
+#endif
+	// wgodot-changes::end
 
 	int set_option(ENetSocketOption p_option, int p_value) {
 		switch (p_option) {
@@ -470,7 +521,7 @@ public:
 		int port = p_peer->address.port;
 		const String key = String(ip) + ":" + itos(port);
 		peers.erase(key);
-	};
+	}
 
 	void close() {
 		for (KeyValue<String, Peer> &E : peers) {
@@ -495,6 +546,20 @@ void enet_deinitialize(void) {
 enet_uint32 enet_host_random_seed(void) {
 	return (enet_uint32)OS::get_singleton()->get_unix_time();
 }
+
+// wgodot-changes::begin
+#ifdef ENET_DIAGNOSTICS
+uint64_t enet_trace_clock_ns() {
+	return OS::get_singleton()->get_ticks_usec() * 1000;
+}
+uint64_t enet_trace_wall_ns() {
+	return uint64_t(OS::get_singleton()->get_unix_time() * 1000000000.0);
+}
+void enet_socket_set_trace(ENetSocket socket, ENetTrace *trace) {
+	static_cast<ENetGodotSocket *>(socket)->trace = trace;
+}
+#endif
+// wgodot-changes::end
 
 enet_uint32 enet_time_get(void) {
 	return OS::get_singleton()->get_ticks_msec() - timeBase;
@@ -629,7 +694,20 @@ int enet_socket_send(ENetSocket socket, const ENetAddress *address, const ENetBu
 	}
 
 	int sent = 0;
+	// wgodot-changes::begin
+	ENET_TRACE(enet_trace_datagram(sock->trace, ENET_TRACE_SEND_BEGIN, buffers, bufferCount, 0, 0));
+	// wgodot-changes::end
 	err = sock->sendto((const uint8_t *)&w[0], size, sent, dest, address->port);
+	// wgodot-changes::begin
+#ifdef ENET_DIAGNOSTICS
+	ENetTraceRecord record{};
+	record.event = ENET_TRACE_SEND_END;
+	record.result = err;
+	record.length = sent > 0 ? sent : 0;
+	record.detail = err;
+	enet_trace_emit(sock->trace, record);
+#endif
+	// wgodot-changes::end
 	if (err != OK) {
 		if (err == ERR_BUSY) { // Blocking call
 			return 0;

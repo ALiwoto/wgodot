@@ -29,6 +29,9 @@
 /**************************************************************************/
 
 #include "openxr_api.h"
+// wgodot-changes::begin
+#include "frame_trace.h"
+// wgodot-changes::end
 
 #include "action_map/openxr_interaction_profile_metadata.h"
 #include "openxr_interface.h"
@@ -2640,7 +2643,13 @@ bool OpenXRAPI::process() {
 	frame_state.predictedDisplayPeriod = 0;
 	frame_state.shouldRender = false;
 
+	// wgodot-changes::begin
+	XR_STREAM_TRACE(140, 0);
+	// wgodot-changes::end
 	XrResult result = xrWaitFrame(session, &frame_wait_info, &frame_state);
+	// wgodot-changes::begin
+	XR_STREAM_TRACE(141, result);
+	// wgodot-changes::end
 	if (XR_FAILED(result)) {
 		print_line("OpenXR: xrWaitFrame() was not successful [", get_error_string(result), "]");
 
@@ -2714,7 +2723,13 @@ void OpenXRAPI::pre_render() {
 		XR_TYPE_FRAME_BEGIN_INFO, // type
 		nullptr // next
 	};
+	// wgodot-changes::begin
+	XR_STREAM_TRACE(142, 0);
+	// wgodot-changes::end
 	XrResult result = xrBeginFrame(session, &frame_begin_info);
+	// wgodot-changes::begin
+	XR_STREAM_TRACE(143, result);
+	// wgodot-changes::end
 	if (XR_FAILED(result)) {
 		print_line("OpenXR: failed to begin frame [", get_error_string(result), "]");
 		return;
@@ -2916,7 +2931,13 @@ void OpenXRAPI::end_frame() {
 			0, // layerCount
 			nullptr // layers
 		};
+		// wgodot-changes::begin
+		XR_STREAM_TRACE(150, frame_end_info.layerCount);
+		// wgodot-changes::end
 		result = xrEndFrame(session, &frame_end_info);
+		// wgodot-changes::begin
+		XR_STREAM_TRACE(151, result);
+		// wgodot-changes::end
 		if (XR_FAILED(result)) {
 			print_line("OpenXR: rendering skipped and failed to end frame! [", get_error_string(result), "]");
 			return;
@@ -3024,7 +3045,13 @@ void OpenXRAPI::end_frame() {
 		is_spatial_container_enabled() ? 0 : static_cast<uint32_t>(layers_list.size()), // layerCount
 		is_spatial_container_enabled() ? nullptr : layers_list.ptr() // layers
 	};
+	// wgodot-changes::begin
+	XR_STREAM_TRACE(150, frame_end_info.layerCount);
+	// wgodot-changes::end
 	result = xrEndFrame(session, &frame_end_info);
+	// wgodot-changes::begin
+	XR_STREAM_TRACE(151, result);
+	// wgodot-changes::end
 	if (XR_FAILED(result)) {
 		print_line("OpenXR: failed to end frame! [", get_error_string(result), "]");
 		return;
