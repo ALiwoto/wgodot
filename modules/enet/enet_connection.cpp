@@ -386,6 +386,8 @@ void ENetConnection::_bind_methods() {
 	// wgodot-changes::begin
 	ClassDB::bind_method(D_METHOD("poll_event", "event"), &ENetConnection::poll_event);
 	ClassDB::bind_method(D_METHOD("set_packet_limits", "mtu", "max_packet_size", "max_waiting_data"), &ENetConnection::set_packet_limits);
+	ClassDB::bind_method(D_METHOD("set_socket_buffer_sizes", "receive_bytes", "send_bytes"), &ENetConnection::set_socket_buffer_sizes);
+	ClassDB::bind_method(D_METHOD("get_socket_buffer_size", "receive"), &ENetConnection::get_socket_buffer_size);
 	// wgodot-changes::end
 	ClassDB::bind_method(D_METHOD("flush"), &ENetConnection::flush);
 	ClassDB::bind_method(D_METHOD("bandwidth_limit", "in_bandwidth", "out_bandwidth"), &ENetConnection::bandwidth_limit, DEFVAL(0), DEFVAL(0));

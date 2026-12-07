@@ -3,6 +3,22 @@
 
 #include <cstring>
 
+Error ENetConnection::set_socket_buffer_sizes(int p_receive_bytes, int p_send_bytes) {
+	ERR_FAIL_NULL_V(host, ERR_UNCONFIGURED);
+	ERR_FAIL_COND_V(p_receive_bytes <= 0 || p_send_bytes <= 0, ERR_INVALID_PARAMETER);
+	if (enet_socket_set_option(host->socket, ENET_SOCKOPT_RCVBUF, p_receive_bytes) != 0 ||
+			enet_socket_set_option(host->socket, ENET_SOCKOPT_SNDBUF, p_send_bytes) != 0) {
+		return FAILED;
+	}
+	return OK;
+}
+
+int ENetConnection::get_socket_buffer_size(bool p_receive) const {
+	ERR_FAIL_NULL_V(host, -1);
+	int bytes = 0;
+	return enet_socket_get_option(host->socket, p_receive ? ENET_SOCKOPT_RCVBUF : ENET_SOCKOPT_SNDBUF, &bytes) == 0 ? bytes : -1;
+}
+
 ENetConnection::EventType ENetConnection::poll_event(const Ref<ENetConnectionEvent> &p_event) {
 	ERR_FAIL_COND_V(p_event.is_null(), EVENT_ERROR);
 	p_event->peer.unref();

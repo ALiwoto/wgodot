@@ -272,15 +272,17 @@ enet_range_coder_compress (void * context, const ENetBuffer * inBuffers, size_t 
 #endif
         enet_uint8 value;
         enet_uint16 count, under, * parent = & predicted, total;
-        if (inData >= inEnd)
+        /* wgodot-changes::begin */
+        while (inData >= inEnd)
         {
             if (inBufferCount <= 0)
-              break;
+              goto inputComplete;
             inData = (const enet_uint8 *) inBuffers -> data;
             inEnd = & inData [inBuffers -> dataLength];
             inBuffers ++;
             inBufferCount --;
         }
+        /* wgodot-changes::end */
         value = * inData ++;
     
         for (subcontext = & rangeCoder -> symbols [predicted]; 
@@ -336,6 +338,9 @@ enet_range_coder_compress (void * context, const ENetBuffer * inBuffers, size_t 
         ENET_RANGE_CODER_FREE_SYMBOLS;
     }
 
+    /* wgodot-changes::begin */
+inputComplete:
+    /* wgodot-changes::end */
     ENET_RANGE_CODER_FLUSH;
 
     return (size_t) (outData - outStart);
@@ -343,7 +348,9 @@ enet_range_coder_compress (void * context, const ENetBuffer * inBuffers, size_t 
 
 #define ENET_RANGE_CODER_SEED \
 { \
-    if (inData < inEnd) decodeCode |= * inData ++ << 24; \
+    /* wgodot-changes::begin */ \
+    if (inData < inEnd) decodeCode |= (enet_uint32) * inData ++ << 24; \
+    /* wgodot-changes::end */ \
     if (inData < inEnd) decodeCode |= * inData ++ << 16; \
     if (inData < inEnd) decodeCode |= * inData ++ << 8; \
     if (inData < inEnd) decodeCode |= * inData ++; \
@@ -524,7 +531,10 @@ enet_range_coder_decompress (void * context, const enet_uint8 * inData, size_t i
         const ENetSymbol * childContext = & emptyContext;
 #endif
         enet_uint8 value = 0;
-        enet_uint16 code, under, count, bottom, * parent = & predicted, total;
+        /* wgodot-changes::begin */
+        enet_uint32 code;
+        enet_uint16 under, count, bottom, * parent = & predicted, total;
+        /* wgodot-changes::end */
 
         for (subcontext = & rangeCoder -> symbols [predicted];
              subcontext != root;
@@ -543,6 +553,10 @@ enet_range_coder_decompress (void * context, const enet_uint8 * inData, size_t i
             if (subcontext -> escapes >= total)
               continue;
             code = ENET_RANGE_CODER_READ (total);
+            /* wgodot-changes::begin */
+            if (code >= total)
+              return 0;
+            /* wgodot-changes::end */
             if (code < subcontext -> escapes) 
             {
                 ENET_RANGE_CODER_DECODE (0, subcontext -> escapes, total); 
@@ -573,6 +587,10 @@ enet_range_coder_decompress (void * context, const enet_uint8 * inData, size_t i
           ENET_CONTEXT_DECODE_EXCLUDE (childContext, total, ENET_CONTEXT_SYMBOL_MINIMUM);  
 #endif
         code = ENET_RANGE_CODER_READ (total);
+        /* wgodot-changes::begin */
+        if (code >= total)
+          return 0;
+        /* wgodot-changes::end */
         if (code < root -> escapes)
         {
             ENET_RANGE_CODER_DECODE (0, root -> escapes, total);

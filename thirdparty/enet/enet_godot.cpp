@@ -51,6 +51,9 @@ public:
 	virtual Error sendto(const uint8_t *p_buffer, int p_len, int &r_sent, IPAddress p_ip, uint16_t p_port) = 0;
 	virtual Error recvfrom(uint8_t *p_buffer, int p_len, int &r_read, IPAddress &r_ip, uint16_t &r_port) = 0;
 	virtual int set_option(ENetSocketOption p_option, int p_value) = 0;
+	// wgodot-changes::begin
+	virtual int get_option(ENetSocketOption p_option, int *r_value) { return -1; }
+	// wgodot-changes::end
 	virtual void close() = 0;
 	virtual void set_refuse_new_connections(bool p_enable) {} /* Only used by dtls server */
 	virtual bool can_upgrade() { return false; } /* Only true in ENetUDP */
@@ -135,11 +138,15 @@ public:
 			} break;
 
 			case ENET_SOCKOPT_RCVBUF: {
-				return -1;
+				// wgodot-changes::begin
+				return sock->set_buffer_size(true, p_value) == OK ? 0 : -1;
+				// wgodot-changes::end
 			} break;
 
 			case ENET_SOCKOPT_SNDBUF: {
-				return -1;
+				// wgodot-changes::begin
+				return sock->set_buffer_size(false, p_value) == OK ? 0 : -1;
+				// wgodot-changes::end
 			} break;
 
 			case ENET_SOCKOPT_RCVTIMEO: {
@@ -158,6 +165,16 @@ public:
 
 		return -1;
 	}
+
+	// wgodot-changes::begin
+	int get_option(ENetSocketOption p_option, int *r_value) override {
+		if (p_option != ENET_SOCKOPT_RCVBUF && p_option != ENET_SOCKOPT_SNDBUF) {
+			return -1;
+		}
+		*r_value = sock->get_buffer_size(p_option == ENET_SOCKOPT_RCVBUF);
+		return *r_value >= 0 ? 0 : -1;
+	}
+	// wgodot-changes::end
 
 	void close() {
 		sock->close();
@@ -685,7 +702,9 @@ int enet_socket_set_option(ENetSocket socket, ENetSocketOption option, int value
 }
 
 int enet_socket_get_option(ENetSocket socket, ENetSocketOption option, int *value) {
-	return -1;
+	// wgodot-changes::begin
+	return ((ENetGodotSocket *)socket)->get_option(option, value);
+	// wgodot-changes::end
 }
 
 int enet_socket_connect(ENetSocket socket, const ENetAddress *address) {

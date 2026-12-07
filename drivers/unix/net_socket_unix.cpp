@@ -683,6 +683,21 @@ Error NetSocketUnix::set_broadcasting_enabled(bool p_enabled) {
 	return OK;
 }
 
+// wgodot-changes::begin
+Error NetSocketUnix::set_buffer_size(bool p_receive, int p_bytes) {
+	ERR_FAIL_COND_V(!is_open(), ERR_UNCONFIGURED);
+	ERR_FAIL_COND_V(p_bytes <= 0, ERR_INVALID_PARAMETER);
+	return setsockopt(_sock, SOL_SOCKET, p_receive ? SO_RCVBUF : SO_SNDBUF, &p_bytes, sizeof(p_bytes)) == 0 ? OK : FAILED;
+}
+
+int NetSocketUnix::get_buffer_size(bool p_receive) const {
+	ERR_FAIL_COND_V(!is_open(), -1);
+	int bytes = 0;
+	socklen_t length = sizeof(bytes);
+	return getsockopt(_sock, SOL_SOCKET, p_receive ? SO_RCVBUF : SO_SNDBUF, &bytes, &length) == 0 ? bytes : -1;
+}
+// wgodot-changes::end
+
 void NetSocketUnix::set_blocking_enabled(bool p_enabled) {
 	ERR_FAIL_COND(!is_open());
 

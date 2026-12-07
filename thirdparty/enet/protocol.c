@@ -695,6 +695,9 @@ enet_protocol_handle_send_unreliable_fragment (ENetHost * host, ENetPeer * peer,
     if (fragmentCount > ENET_PROTOCOL_MAXIMUM_FRAGMENT_COUNT ||
         fragmentNumber >= fragmentCount ||
         totalLength > host -> maximumPacketSize ||
+        /* wgodot-changes::begin */
+        totalLength < fragmentCount ||
+        /* wgodot-changes::end */
         fragmentOffset >= totalLength ||
         fragmentLength > totalLength - fragmentOffset)
       return -1;
@@ -1031,6 +1034,11 @@ enet_protocol_handle_incoming_commands (ENetHost * host, ENetEvent * event)
     headerSize = (flags & ENET_PROTOCOL_HEADER_FLAG_SENT_TIME ? sizeof (ENetProtocolHeader) : (size_t) & ((ENetProtocolHeader *) 0) -> sentTime);
     if (host -> checksum != NULL)
       headerSize += sizeof (enet_uint32);
+
+    /* wgodot-changes::begin */
+    if (headerSize > host -> receivedDataLength)
+      return 0;
+    /* wgodot-changes::end */
 
     if (peerID == ENET_PROTOCOL_MAXIMUM_PEER_ID)
       peer = NULL;

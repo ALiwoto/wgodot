@@ -87,6 +87,10 @@ public:
 	virtual Error get_socket_address(Address *r_addr) const override;
 
 	virtual Error set_broadcasting_enabled(bool p_enabled) override;
+	// wgodot-changes::begin
+	Error set_buffer_size(bool p_receive, int p_bytes) override;
+	int get_buffer_size(bool p_receive) const override;
+	// wgodot-changes::end
 	virtual void set_blocking_enabled(bool p_enabled) override;
 	virtual void set_ipv6_only_enabled(bool p_enabled) override;
 	virtual void set_tcp_no_delay_enabled(bool p_enabled) override;

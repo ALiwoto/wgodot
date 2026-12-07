@@ -120,6 +120,8 @@ public:
 	// wgodot-changes::begin
 	EventType poll_event(const Ref<ENetConnectionEvent> &p_event);
 	Error set_packet_limits(int p_mtu, int p_max_packet_size, int p_max_waiting_data);
+	Error set_socket_buffer_sizes(int p_receive_bytes, int p_send_bytes);
+	int get_socket_buffer_size(bool p_receive) const;
 	// wgodot-changes::end
 	int check_events(EventType &r_type, Event &r_event);
 	void flush();

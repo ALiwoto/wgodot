@@ -1,5 +1,4 @@
 import os
-import platform
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -197,10 +196,12 @@ def configure(env: "SConsEnvironment"):
     elif sys.platform.startswith("darwin"):
         host_subpath = "darwin-x86_64"
     elif sys.platform.startswith("win"):
-        if platform.machine().endswith("64"):
-            host_subpath = "windows-x86_64"
-        else:
-            host_subpath = "windows"
+        # wgodot-changes::begin
+        # The pinned NDK only ships a 64-bit Windows host toolchain. Do not use
+        # platform.machine(): it can be empty in a service-launched environment
+        # without PROCESSOR_ARCHITECTURE and selects a nonexistent "windows" dir.
+        host_subpath = "windows-x86_64"
+        # wgodot-changes::end
 
     toolchain_path = os.path.join(ndk_root, "toolchains", "llvm", "prebuilt", host_subpath)
     compiler_path = os.path.join(toolchain_path, "bin")

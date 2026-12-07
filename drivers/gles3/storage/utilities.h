@@ -128,10 +128,13 @@ public:
 	// Records that data was allocated for state tracking purposes.
 	// Size is measured in bytes.
 	_FORCE_INLINE_ void texture_allocated_data(GLuint p_id, uint32_t p_size, String p_name = "") {
-		texture_mem_cache += p_size;
 #ifdef DEV_ENABLED
 		ERR_FAIL_COND_MSG(texture_allocs_cache.has(p_id), "trying to allocate texture with name " + p_name + " but ID already used by " + texture_allocs_cache[p_id].name);
 #endif
+		// wgodot-changes::begin
+		// A rejected allocation must not increase the recorded memory usage.
+		texture_mem_cache += p_size;
+		// wgodot-changes::end
 		ResourceAllocation resource_allocation;
 		resource_allocation.size = p_size;
 #ifdef DEV_ENABLED

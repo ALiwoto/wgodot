@@ -3511,7 +3511,23 @@ void TextureStorage::_clear_render_target(RenderTarget *rt) {
 
 	// Dispose of the cached fbo's and the allocated textures
 	for (KeyValue<uint32_t, RenderTarget::RTOverridden::FBOCacheEntry> &E : rt->overridden.fbo_cache) {
-		glDeleteTextures(E.value.allocated_textures.size(), E.value.allocated_textures.ptr());
+		// wgodot-changes::begin
+		// These textures were allocated through the normal render-target path.
+		// Release their accounting too, including inactive swapchain-image caches.
+		// The current color/depth may belong to this cache; don't free them twice.
+		for (GLuint texture : E.value.allocated_textures) {
+			GLES3::Utilities::get_singleton()->texture_free_data(texture);
+			if (texture == rt->color) {
+				rt->color = 0;
+				if (rt->texture.is_valid()) {
+					get_texture(rt->texture)->tex_id = 0;
+				}
+			}
+			if (texture == rt->depth) {
+				rt->depth = 0;
+			}
+		}
+		// wgodot-changes::end
 		// Don't delete the current FBO, we'll do that a couple lines down.
 		if (E.value.fbo != rt->fbo) {
 			glDeleteFramebuffers(1, &E.value.fbo);

@@ -303,6 +303,10 @@ void VideoStreamDecoder::_advance_rt() {
 void VideoStreamDecoder::_close_rt() {
 #if defined(ANDROID_ENABLED) && defined(GLES3_ENABLED)
 	if (decoder) {
+		// Forget the imported EGL handle before destroying it. Drivers can reuse
+		// that address after reopening; ExternalTexture otherwise treats the new
+		// image as unchanged and leaves the old image bound to its GL texture.
+		texture->set_external_buffer_id(0);
 		// A mode/session boundary may wait once; steady-state decoding only polls
 		// fences and keeps a fixed number of images alive until GPU use finishes.
 		if (decoder->current.image || !decoder->retired.is_empty()) {

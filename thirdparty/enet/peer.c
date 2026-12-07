@@ -276,7 +276,9 @@ enet_peer_reset_outgoing_commands (ENetList * queue)
 }
 
 static void
-enet_peer_remove_incoming_commands (ENetList * queue, ENetListIterator startCommand, ENetListIterator endCommand, ENetIncomingCommand * excludeCommand)
+/* wgodot-changes::begin */
+enet_peer_remove_incoming_commands (ENetPeer * peer, ENetList * queue, ENetListIterator startCommand, ENetListIterator endCommand, ENetIncomingCommand * excludeCommand)
+/* wgodot-changes::end */
 {
     ENetListIterator currentCommand;    
     
@@ -293,6 +295,11 @@ enet_peer_remove_incoming_commands (ENetList * queue, ENetListIterator startComm
  
        if (incomingCommand -> packet != NULL)
        {
+          /* wgodot-changes::begin */
+          /* Superseded unreliable packets leave the receive queue without
+             enet_peer_receive. Release their budget here as well. */
+          peer -> totalWaitingData -= incomingCommand -> packet -> dataLength;
+          /* wgodot-changes::end */
           -- incomingCommand -> packet -> referenceCount;
 
           if (incomingCommand -> packet -> referenceCount == 0)
@@ -307,9 +314,11 @@ enet_peer_remove_incoming_commands (ENetList * queue, ENetListIterator startComm
 }
 
 static void
-enet_peer_reset_incoming_commands (ENetList * queue)
+enet_peer_reset_incoming_commands (ENetPeer * peer, ENetList * queue)
 {
-    enet_peer_remove_incoming_commands(queue, enet_list_begin (queue), enet_list_end (queue), NULL);
+    /* wgodot-changes::begin */
+    enet_peer_remove_incoming_commands (peer, queue, enet_list_begin (queue), enet_list_end (queue), NULL);
+    /* wgodot-changes::end */
 }
  
 void
@@ -330,7 +339,7 @@ enet_peer_reset_queues (ENetPeer * peer)
     enet_peer_reset_outgoing_commands (& peer -> sentReliableCommands);
     enet_peer_reset_outgoing_commands (& peer -> outgoingCommands);
     enet_peer_reset_outgoing_commands (& peer -> outgoingSendReliableCommands);
-    enet_peer_reset_incoming_commands (& peer -> dispatchedCommands);
+    enet_peer_reset_incoming_commands (peer, & peer -> dispatchedCommands);
 
     if (peer -> channels != NULL && peer -> channelCount > 0)
     {
@@ -338,8 +347,8 @@ enet_peer_reset_queues (ENetPeer * peer)
              channel < & peer -> channels [peer -> channelCount];
              ++ channel)
         {
-            enet_peer_reset_incoming_commands (& channel -> incomingReliableCommands);
-            enet_peer_reset_incoming_commands (& channel -> incomingUnreliableCommands);
+            enet_peer_reset_incoming_commands (peer, & channel -> incomingReliableCommands);
+            enet_peer_reset_incoming_commands (peer, & channel -> incomingUnreliableCommands);
         }
 
         enet_free (peer -> channels);
@@ -427,12 +436,17 @@ enet_peer_reset (ENetPeer * peer)
     peer -> incomingUnsequencedGroup = 0;
     peer -> outgoingUnsequencedGroup = 0;
     peer -> eventData = 0;
-    peer -> totalWaitingData = 0;
-    peer -> flags = 0;
+    /* wgodot-changes::begin */
+    /* Reset the receive budget and dispatch flags after freeing the queues. */
+    /* wgodot-changes::end */
 
     memset (peer -> unsequencedWindow, 0, sizeof (peer -> unsequencedWindow));
     
     enet_peer_reset_queues (peer);
+    /* wgodot-changes::begin */
+    peer -> totalWaitingData = 0;
+    peer -> flags = 0;
+    /* wgodot-changes::end */
 }
 
 /** Sends a ping request to a peer.
@@ -801,7 +815,9 @@ enet_peer_dispatch_incoming_unreliable_commands (ENetPeer * peer, ENetChannel * 
        droppedCommand = currentCommand;
     }
 
-    enet_peer_remove_incoming_commands (& channel -> incomingUnreliableCommands, enet_list_begin (& channel -> incomingUnreliableCommands), droppedCommand, queuedCommand);
+    /* wgodot-changes::begin */
+    enet_peer_remove_incoming_commands (peer, & channel -> incomingUnreliableCommands, enet_list_begin (& channel -> incomingUnreliableCommands), droppedCommand, queuedCommand);
+    /* wgodot-changes::end */
 }
 
 void
@@ -953,8 +969,33 @@ enet_peer_queue_incoming_command (ENetPeer * peer, const ENetProtocol * command,
        goto discardCommand;
     }
 
-    if (peer -> totalWaitingData >= peer -> host -> maximumWaitingData)
+    /* wgodot-changes::begin */
+    /* Missing fragments must not permanently occupy the entire receive budget.
+       Under pressure, a newer unreliable message can replace older incomplete
+       messages in its channel. Never evict reliable or completed packets. */
+    if ((flags & ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT) && dataLength <= peer -> host -> maximumWaitingData)
+    {
+       ENetListIterator cursor = enet_list_begin (& channel -> incomingUnreliableCommands);
+       while (cursor != enet_list_end (& channel -> incomingUnreliableCommands) &&
+              dataLength > peer -> host -> maximumWaitingData - peer -> totalWaitingData)
+       {
+          ENetIncomingCommand * stale = (ENetIncomingCommand *) cursor;
+          ENetListIterator next = enet_list_next (cursor);
+          if (stale -> fragmentsRemaining > 0 && stale -> reliableSequenceNumber == reliableSequenceNumber &&
+              stale -> unreliableSequenceNumber < unreliableSequenceNumber)
+          {
+             if (currentCommand == cursor)
+               currentCommand = enet_list_previous (cursor);
+             enet_peer_remove_incoming_commands (peer, & channel -> incomingUnreliableCommands, cursor, next, NULL);
+          }
+          cursor = next;
+       }
+    }
+    /* Include this packet before allocation; the limit is a byte budget. */
+    if (peer -> totalWaitingData >= peer -> host -> maximumWaitingData ||
+        dataLength > peer -> host -> maximumWaitingData - peer -> totalWaitingData)
       goto notifyError;
+    /* wgodot-changes::end */
 
     packet = enet_packet_create (data, dataLength, flags);
     if (packet == NULL)
