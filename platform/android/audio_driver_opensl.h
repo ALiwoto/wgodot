@@ -47,7 +47,10 @@ class AudioDriverOpenSL : public AudioDriver {
 	bool pause = false;
 
 	uint32_t buffer_size = 0;
-	int16_t *buffers[BUFFER_COUNT] = {};
+	// wgodot-changes::begin
+	int mix_rate = 44100;
+	float *buffers[BUFFER_COUNT] = {};
+	// wgodot-changes::end
 	int32_t *mixdown_buffer = nullptr;
 	int last_free = 0;
 
@@ -63,7 +66,9 @@ class AudioDriverOpenSL : public AudioDriver {
 	SLAndroidSimpleBufferQueueItf bufferQueueItf = nullptr;
 	SLAndroidSimpleBufferQueueItf recordBufferQueueItf = nullptr;
 	SLDataSource audioSource;
-	SLDataFormat_PCM pcm;
+	// wgodot-changes::begin
+	SLAndroidDataFormat_PCM_EX pcm;
+	// wgodot-changes::end
 	SLDataSink audioSink;
 	SLDataLocator_OutputMix locator_outputmix;
 
@@ -93,6 +98,9 @@ public:
 	virtual Error init() override;
 	virtual void start() override;
 	virtual int get_mix_rate() const override;
+	// wgodot-changes::begin
+	virtual int get_input_mix_rate() const override { return 44100; }
+	// wgodot-changes::end
 	virtual SpeakerMode get_speaker_mode() const override;
 
 	virtual void lock() override;

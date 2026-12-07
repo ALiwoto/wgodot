@@ -24,7 +24,6 @@
 #include "platform_storage.h"
 #include "object_metadata.h"
 #include "math/scalar_math.h"
-#include "xr/meta_body_tracking.h"
 #include "core/object/class_db.h"
 
 #include "wgodot_game_bridge.h"
@@ -94,7 +93,6 @@ void initialize_wgodot_module(ModuleInitializationLevel p_level) {
 #endif
 		GDREGISTER_ABSTRACT_CLASS(ObjectMetadata);
 		GDREGISTER_ABSTRACT_CLASS(WScalarMath);
-		GDREGISTER_ABSTRACT_CLASS(WMetaBodyTracking);
 #ifdef TOOLS_ENABLED
 		GDREGISTER_CLASS(WGPUParticleSnapshot);
 		GDREGISTER_ABSTRACT_CLASS(WResourceReload);

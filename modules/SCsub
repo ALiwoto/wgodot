@@ -19,6 +19,22 @@ Export("env_modules")
 modules_enabled = env.CommandNoCache(
     "modules_enabled.gen.h", env.Value(env.module_list), env.Run(modules_builders.modules_enabled_builder)
 )
+# wgodot-changes::begin
+# This header is shared by platform/profile builds. An interrupted build can
+# replace it without committing its new source signature to .sconsign. SCons
+# then considers the previous configuration current despite the wrong defines.
+# Check this small configuration artifact without invalidating object caches.
+module_header = env.File("modules_enabled.gen.h")
+if module_header.exists():
+    actual_modules = {
+        line.split()[1]
+        for line in module_header.get_text_contents().splitlines()
+        if line.startswith("#define MODULE_")
+    }
+    expected_modules = {f"MODULE_{name.upper()}_ENABLED" for name in env.module_list}
+    if actual_modules != expected_modules:
+        env.AlwaysBuild(modules_enabled)
+# wgodot-changes::end
 
 
 register_module_types = env.CommandNoCache(

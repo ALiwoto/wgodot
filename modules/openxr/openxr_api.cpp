@@ -1915,6 +1915,9 @@ Size2 OpenXRAPI::get_recommended_target_size() {
 }
 
 void OpenXRAPI::update_head_tracking() {
+	// wgodot-changes::begin
+	head_location_flags = 0;
+	// wgodot-changes::end
 	XrResult result;
 
 	if (!running) {
@@ -1953,6 +1956,9 @@ void OpenXRAPI::update_head_tracking() {
 	}
 
 	XRPose::TrackingConfidence confidence = XRPose::XR_TRACKING_CONFIDENCE_NONE;
+	// wgodot-changes::begin
+	head_location_flags = location.locationFlags;
+	// wgodot-changes::end
 	if (location.locationFlags != 0) {
 		// We only update our head pose if we have tracking data, else use what we had.
 		head_pose = location.pose;

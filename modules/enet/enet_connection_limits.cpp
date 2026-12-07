@@ -34,9 +34,13 @@ Error ENetConnection::set_packet_limits(int p_mtu, int p_max_packet_size, int p_
 			return ERR_ALREADY_IN_USE;
 		}
 	}
-	const int overhead = sizeof(ENetProtocolHeader) + sizeof(ENetProtocolSendFragment);
 	if (p_mtu < ENET_PROTOCOL_MINIMUM_MTU || p_mtu > ENET_PROTOCOL_MAXIMUM_MTU ||
-			p_max_packet_size < 1 || p_max_packet_size > p_mtu - overhead || p_max_waiting_data < p_max_packet_size) {
+			p_max_packet_size < 1 || p_max_waiting_data < p_max_packet_size) {
+		return ERR_INVALID_PARAMETER;
+	}
+	const int overhead = sizeof(ENetProtocolHeader) + sizeof(ENetProtocolSendFragment) + (host->checksum ? sizeof(enet_uint32) : 0);
+	const int64_t fragment_bytes = p_mtu - overhead;
+	if (((int64_t)p_max_packet_size + fragment_bytes - 1) / fragment_bytes > ENET_PROTOCOL_MAXIMUM_FRAGMENT_COUNT) {
 		return ERR_INVALID_PARAMETER;
 	}
 	host->mtu = p_mtu;

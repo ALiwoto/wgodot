@@ -46,6 +46,12 @@
 #include <openxr/openxr.h>
 
 void OpenXRInterface::_bind_methods() {
+	// wgodot-changes::begin
+	ClassDB::bind_method(D_METHOD("get_tracking_time_ns"), &OpenXRInterface::get_tracking_time_ns);
+	ClassDB::bind_method(D_METHOD("get_head_location_flags"), &OpenXRInterface::get_head_location_flags);
+	ClassDB::bind_method(D_METHOD("get_view_fov", "view"), &OpenXRInterface::get_view_fov);
+	ClassDB::bind_method(D_METHOD("get_view_offset", "view"), &OpenXRInterface::get_view_offset);
+	// wgodot-changes::end
 	// lifecycle signals
 	ADD_SIGNAL(MethodInfo("session_begun"));
 	ADD_SIGNAL(MethodInfo("session_stopping"));

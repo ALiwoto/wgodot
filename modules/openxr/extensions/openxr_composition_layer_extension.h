@@ -180,11 +180,17 @@ public:
 #undef OPENXR_LAYER_FUNC2_DECL
 
 	Ref<JavaObject> composition_layer_get_android_surface(RID p_layer);
+	// wgodot-changes::begin
+	void composition_layer_set_projection_views(RID p_layer, const Transform3D &p_left, const Vector4 &p_left_fov, const Transform3D &p_right, const Vector4 &p_right_fov);
+	// wgodot-changes::end
 
 	bool is_available(XrStructureType p_which);
 	bool is_android_surface_swapchain_available() { return android_surface_ext_available; }
 
 private:
+	// wgodot-changes::begin
+	void _composition_layer_set_projection_views_rt(RID p_layer, Transform3D p_left, Vector4 p_left_fov, Transform3D p_right, Vector4 p_right_fov);
+	// wgodot-changes::end
 	static OpenXRCompositionLayerExtension *singleton;
 
 	bool cylinder_ext_available = false;
@@ -208,7 +214,14 @@ private:
 			XrCompositionLayerQuad composition_layer_quad;
 			XrCompositionLayerCylinderKHR composition_layer_cylinder;
 			XrCompositionLayerEquirect2KHR composition_layer_equirect;
+			// wgodot-changes::begin
+			XrCompositionLayerProjection composition_layer_projection;
+			// wgodot-changes::end
 		};
+		// wgodot-changes::begin
+		XrCompositionLayerProjectionView projection_views[2] = {};
+		bool projection_views_valid = false;
+		// wgodot-changes::end
 
 		int sort_order = 1;
 		bool alpha_blend = false;

@@ -248,9 +248,16 @@ public final class PermissionsUtil {
 						grantedPermissions.add(manifestPermission);
 					}
 				} else {
+					// wgodot-changes::begin
+					// Manifests may name optional permissions absent from this OS.
+					// Query grants first: denied/unknown permissions need no metadata.
+					if (ContextCompat.checkSelfPermission(context, manifestPermission) != PackageManager.PERMISSION_GRANTED) {
+						continue;
+					}
+					// wgodot-changes::end
 					PermissionInfo permissionInfo = getPermissionInfo(context, manifestPermission);
 					int protectionLevel = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? permissionInfo.getProtection() : permissionInfo.protectionLevel;
-					if ((protectionLevel & PermissionInfo.PROTECTION_DANGEROUS) == PermissionInfo.PROTECTION_DANGEROUS && ContextCompat.checkSelfPermission(context, manifestPermission) == PackageManager.PERMISSION_GRANTED) {
+					if ((protectionLevel & PermissionInfo.PROTECTION_DANGEROUS) == PermissionInfo.PROTECTION_DANGEROUS) {
 						grantedPermissions.add(manifestPermission);
 					}
 				}

@@ -410,6 +410,7 @@ void StreamPeer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_data", "bytes"), &StreamPeer::_get_data);
 	// wgodot-changes::begin
 	ClassDB::bind_method(D_METHOD("get_data_bytes", "bytes"), &StreamPeer::get_data_bytes);
+	ClassDB::bind_method(D_METHOD("put_partial_data_bytes", "data", "offset"), &StreamPeer::put_partial_data_bytes, DEFVAL(0));
 	// wgodot-changes::end
 	ClassDB::bind_method(D_METHOD("get_partial_data", "bytes"), &StreamPeer::_get_partial_data);
 

@@ -59,6 +59,11 @@
 #include "extensions/openxr_dpad_binding_extension.h"
 #include "extensions/openxr_eye_gaze_interaction.h"
 #include "extensions/openxr_fb_display_refresh_rate_extension.h"
+// wgodot-changes::begin
+#include "extensions/w_body_tracking.h"
+#include "extensions/w_passthrough.h"
+#include "w_meta_body_tracking.h"
+// wgodot-changes::end
 #include "extensions/openxr_frame_synthesis_extension.h"
 #include "extensions/openxr_future_extension.h"
 #include "extensions/openxr_hand_interaction_extension.h"
@@ -91,6 +96,9 @@
 #include "scene/openxr_composition_layer_cylinder.h"
 #include "scene/openxr_composition_layer_equirect.h"
 #include "scene/openxr_composition_layer_quad.h"
+// wgodot-changes::begin
+#include "scene/openxr_composition_layer_projection.h"
+// wgodot-changes::end
 #include "scene/openxr_visibility_mask.h"
 
 #ifdef MODULE_GLTF_ENABLED
@@ -155,6 +163,9 @@ static void _editor_init() {
 
 void initialize_openxr_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_CORE) {
+		// wgodot-changes::begin
+		GDREGISTER_ABSTRACT_CLASS(WMetaBodyTracking);
+		// wgodot-changes::end
 		GDREGISTER_VIRTUAL_CLASS(OpenXRExtensionWrapper);
 #ifndef DISABLE_DEPRECATED
 		GDREGISTER_VIRTUAL_CLASS(OpenXRExtensionWrapperExtension);
@@ -191,6 +202,10 @@ void initialize_openxr_module(ModuleInitializationLevel p_level) {
 			_register_extension(memnew(OpenXRHTCViveTrackerExtension));
 			_register_extension(memnew(OpenXRHuaweiControllerExtension));
 			_register_extension(memnew(OpenXRDisplayRefreshRateExtension));
+			// wgodot-changes::begin
+			_register_extension(memnew(WOpenXRBodyTracking), GLOBAL_GET("xr/openxr/extensions/body_tracking"));
+			_register_extension(memnew(WOpenXRPassthrough), GLOBAL_GET("xr/openxr/extensions/passthrough"));
+			// wgodot-changes::end
 			_register_extension(memnew(OpenXRWMRControllerExtension));
 			_register_extension(memnew(OpenXRML2ControllerExtension));
 			_register_extension(memnew(OpenXRMetaControllerExtension));
@@ -296,6 +311,9 @@ void initialize_openxr_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(OpenXRCompositionLayerEquirect);
 		GDREGISTER_CLASS(OpenXRCompositionLayerCylinder);
 		GDREGISTER_CLASS(OpenXRCompositionLayerQuad);
+		// wgodot-changes::begin
+		GDREGISTER_CLASS(OpenXRCompositionLayerProjection);
+		// wgodot-changes::end
 
 #ifndef DISABLE_DEPRECATED
 		GDREGISTER_CLASS(OpenXRHand);

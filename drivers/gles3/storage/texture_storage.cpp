@@ -1383,7 +1383,10 @@ void TextureStorage::texture_remap_proxies(RID p_from_texture, RID p_to_texture)
 	}
 
 	// Make a local copy, we're about to change the content of the original.
-	thread_local LocalVector<RID> proxies(from_tex->proxies);
+	// wgodot-changes::begin
+	thread_local LocalVector<RID> proxies;
+	proxies = from_tex->proxies;
+	// wgodot-changes::end
 
 	// Now change them to our new texture.
 	for (RID &proxy : proxies) {
@@ -3664,6 +3667,16 @@ void TextureStorage::render_target_set_override(RID p_render_target, RID p_color
 	if (rt->overridden.color == p_color_texture && rt->overridden.depth == p_depth_texture && rt->overridden.velocity == p_velocity_texture && rt->overridden.velocity_depth == p_velocity_depth_texture) {
 		return;
 	}
+	// wgodot-changes::begin
+	// A rotated swapchain image is no longer this viewport's active target.
+	// Keeping the flag on old images prevents their owner from freeing them.
+	if (rt->overridden.color.is_valid() && rt->overridden.color != p_color_texture) {
+		Texture *previous = get_texture(rt->overridden.color);
+		ERR_FAIL_NULL(previous);
+		previous->render_target = nullptr;
+		previous->is_render_target = false;
+	}
+	// wgodot-changes::end
 
 	if (p_color_texture.is_null() && p_depth_texture.is_null()) {
 		// Set this back to our default textures.
@@ -3687,6 +3700,15 @@ void TextureStorage::render_target_set_override(RID p_render_target, RID p_color
 	rt->overridden.velocity = p_velocity_texture;
 	rt->overridden.velocity_depth = p_velocity_depth_texture;
 	rt->overridden.is_overridden = p_color_texture.is_valid() || p_depth_texture.is_valid() || p_velocity_texture.is_valid() || p_velocity_depth_texture.is_valid();
+	// wgodot-changes::begin
+	// Cached FBOs bypass _update_render_target_color, but still attach this image.
+	if (p_color_texture.is_valid()) {
+		Texture *current = get_texture(p_color_texture);
+		ERR_FAIL_NULL(current);
+		current->render_target = rt;
+		current->is_render_target = true;
+	}
+	// wgodot-changes::end
 
 	// Update to our new color output.
 	RID new_color_texture = render_target_get_texture(p_render_target);

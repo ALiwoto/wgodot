@@ -267,6 +267,9 @@ def configure(env: "SConsEnvironment"):
     env.Prepend(CPPPATH=["#platform/android"])
     env.Append(CPPDEFINES=["ANDROID_ENABLED", "UNIX_ENABLED"])
     env.Append(LIBS=["OpenSLES", "EGL", "android", "log", "z", "dl"])
+    # wgodot-changes::begin
+    env.Append(LIBS=["mediandk"])
+    # wgodot-changes::end
 
     if env["vulkan"]:
         env.Append(CPPDEFINES=["VULKAN_ENABLED"])

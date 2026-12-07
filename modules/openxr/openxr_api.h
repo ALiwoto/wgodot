@@ -172,6 +172,9 @@ private:
 
 	// Head info
 	XRPose::TrackingConfidence head_pose_confidence = XRPose::XR_TRACKING_CONFIDENCE_NONE;
+	// wgodot-changes::begin
+	XrSpaceLocationFlags head_location_flags = 0;
+	// wgodot-changes::end
 	XrPosef head_pose = { { 0.0, 0.0, 0.0, 1.0 }, { 0.0, 1.6, 0.0 } }; // While we haven't received tracking data, place the camera 1.6 meters above the origin by default.
 	Transform3D head_transform;
 	Vector3 head_linear_velocity;
@@ -510,6 +513,10 @@ public:
 	XRPose::TrackingConfidence get_head_center(Transform3D &r_transform, Vector3 &r_linear_velocity, Vector3 &r_angular_velocity);
 	TypedArray<Projection> get_camera_projections(const StringName &p_tracker_name, double p_aspect, double p_z_near, double p_z_far);
 	TypedArray<Transform3D> get_camera_offsets(const StringName &p_tracker_name);
+	// wgodot-changes::begin
+	Vector4 get_view_fov(uint32_t p_view) const;
+	uint64_t get_head_location_flags() const { return head_location_flags; }
+	// wgodot-changes::end
 	bool get_view_offset(uint32_t p_view, Transform3D &r_transform);
 #ifndef DISABLE_DEPRECATED
 	bool get_view_transform(uint32_t p_view, Transform3D &r_transform);

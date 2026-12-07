@@ -61,6 +61,8 @@ public:
 
 	// wgodot-changes::begin
 	Vector<uint8_t> get_data_bytes(int p_bytes);
+	// Nonblocking write from offset; bytes sent, or a negative Error value.
+	int put_partial_data_bytes(const Vector<uint8_t> &p_data, int p_offset = 0);
 	// wgodot-changes::end
 
 	/* helpers */

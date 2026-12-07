@@ -63,14 +63,21 @@ void AudioDriverOpenSL::_buffer_callback(
 
 	const int32_t *src_buff = mixdown_buffer;
 
-	int16_t *ptr = (int16_t *)buffers[last_free];
+	// wgodot-changes::begin
+	float *ptr = buffers[last_free];
+	// wgodot-changes::end
 	last_free = (last_free + 1) % BUFFER_COUNT;
 
 	for (unsigned int i = 0; i < buffer_size * 2; i++) {
-		ptr[i] = src_buff[i] >> 16;
+		// wgodot-changes::begin
+		ptr[i] = src_buff[i] * (1.0f / 2147483648.0f);
+		// wgodot-changes::end
 	}
 
-	(*queueItf)->Enqueue(queueItf, ptr, 4 * buffer_size);
+	// wgodot-changes::begin
+	SLresult result = (*queueItf)->Enqueue(queueItf, ptr, 2 * sizeof(float) * buffer_size);
+	ERR_FAIL_COND_MSG(result != SL_RESULT_SUCCESS, "OpenSL audio output queue rejected the mixed buffer.");
+	// wgodot-changes::end
 }
 
 void AudioDriverOpenSL::_buffer_callbacks(
@@ -82,6 +89,9 @@ void AudioDriverOpenSL::_buffer_callbacks(
 }
 
 Error AudioDriverOpenSL::init() {
+	// wgodot-changes::begin
+	mix_rate = _get_configured_mix_rate();
+	// wgodot-changes::end
 	SLresult res;
 	SLEngineOption EngineOption[] = {
 		{ (SLuint32)SL_ENGINEOPTION_THREADSAFE, (SLuint32)SL_BOOLEAN_TRUE }
@@ -103,8 +113,10 @@ void AudioDriverOpenSL::start() {
 	buffer_size = 1024;
 
 	for (int i = 0; i < BUFFER_COUNT; i++) {
-		buffers[i] = memnew_arr(int16_t, buffer_size * 2);
-		memset(buffers[i], 0, buffer_size * 4);
+		// wgodot-changes::begin
+		buffers[i] = memnew_arr(float, buffer_size * 2);
+		memset(buffers[i], 0, buffer_size * 2 * sizeof(float));
+		// wgodot-changes::end
 	}
 
 	mixdown_buffer = memnew_arr(int32_t, buffer_size * 2);
@@ -129,11 +141,16 @@ void AudioDriverOpenSL::start() {
 
 	SLDataLocator_AndroidSimpleBufferQueue loc_bufq = { SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, BUFFER_COUNT };
 	/* Setup the format of the content in the buffer queue */
-	pcm.formatType = SL_DATAFORMAT_PCM;
+	// wgodot-changes::begin
+	// Android API 21+ supports floating PCM. Keep the mixer precision and honor
+	// the configured rate instead of always resampling to 44.1 kHz / 16-bit.
+	pcm.formatType = SL_ANDROID_DATAFORMAT_PCM_EX;
+	pcm.representation = SL_ANDROID_PCM_REPRESENTATION_FLOAT;
 	pcm.numChannels = 2;
-	pcm.samplesPerSec = SL_SAMPLINGRATE_44_1;
-	pcm.bitsPerSample = SL_PCMSAMPLEFORMAT_FIXED_16;
-	pcm.containerSize = SL_PCMSAMPLEFORMAT_FIXED_16;
+	pcm.sampleRate = mix_rate * 1000;
+	pcm.bitsPerSample = SL_PCMSAMPLEFORMAT_FIXED_32;
+	pcm.containerSize = SL_PCMSAMPLEFORMAT_FIXED_32;
+	// wgodot-changes::end
 	pcm.channelMask = SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT;
 	pcm.endianness = SL_BYTEORDER_LITTLEENDIAN;
 
@@ -172,7 +189,10 @@ void AudioDriverOpenSL::start() {
 	//fill up buffers
 	for (int i = 0; i < BUFFER_COUNT; i++) {
 		/* Enqueue a few buffers to get the ball rolling */
-		res = (*bufferQueueItf)->Enqueue(bufferQueueItf, buffers[i], 4 * buffer_size); /* Size given in */
+		// wgodot-changes::begin
+		res = (*bufferQueueItf)->Enqueue(bufferQueueItf, buffers[i], 2 * sizeof(float) * buffer_size);
+		ERR_FAIL_COND_MSG(res != SL_RESULT_SUCCESS, "Could not prime the OpenSL audio output queue.");
+		// wgodot-changes::end
 	}
 
 	res = (*playItf)->SetPlayState(playItf, SL_PLAYSTATE_PLAYING);
@@ -301,7 +321,9 @@ Error AudioDriverOpenSL::input_stop() {
 }
 
 int AudioDriverOpenSL::get_mix_rate() const {
-	return 44100; // hardcoded for Android, as selected by SL_SAMPLINGRATE_44_1
+	// wgodot-changes::begin
+	return mix_rate;
+	// wgodot-changes::end
 }
 
 AudioDriver::SpeakerMode AudioDriverOpenSL::get_speaker_mode() const {

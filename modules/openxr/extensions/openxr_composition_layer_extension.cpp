@@ -172,6 +172,13 @@ RID OpenXRCompositionLayerExtension::composition_layer_create(XrCompositionLayer
 	CompositionLayer *layer = composition_layer_owner.get_or_null(rid);
 
 	switch (p_openxr_layer->type) {
+		// wgodot-changes::begin
+		case XR_TYPE_COMPOSITION_LAYER_PROJECTION: {
+			layer->composition_layer_projection = *reinterpret_cast<XrCompositionLayerProjection *>(p_openxr_layer);
+			layer->composition_layer_projection.viewCount = 2;
+			layer->composition_layer_projection.views = layer->projection_views;
+		} break;
+		// wgodot-changes::end
 		case XR_TYPE_COMPOSITION_LAYER_QUAD: {
 			layer->composition_layer_quad = *(XrCompositionLayerQuad *)p_openxr_layer;
 		} break;
@@ -239,6 +246,10 @@ void OpenXRCompositionLayerExtension::_composition_layer_unregister_rt(RID p_lay
 
 bool OpenXRCompositionLayerExtension::is_available(XrStructureType p_which) {
 	switch (p_which) {
+		// wgodot-changes::begin
+		case XR_TYPE_COMPOSITION_LAYER_PROJECTION:
+			return true;
+		// wgodot-changes::end
 		case XR_TYPE_COMPOSITION_LAYER_QUAD: {
 			// Doesn't require an extension.
 			return true;
@@ -343,6 +354,13 @@ void OpenXRCompositionLayerExtension::CompositionLayer::set_alpha_blend(bool p_a
 }
 
 void OpenXRCompositionLayerExtension::CompositionLayer::set_transform(const Transform3D &p_transform) {
+	// wgodot-changes::begin
+	// Projection views carry the camera poses that produced their pixels, in
+	// OpenXR reference-space metres. A scene-node transform must not replace them.
+	if (composition_layer.type == XR_TYPE_COMPOSITION_LAYER_PROJECTION) {
+		return;
+	}
+	// wgodot-changes::end
 	Transform3D xf;
 
 	if (pose_space == POSE_HEAD_LOCKED) {
@@ -474,6 +492,11 @@ void OpenXRCompositionLayerExtension::CompositionLayer::set_eye_visibility(EyeVi
 		case XR_TYPE_COMPOSITION_LAYER_QUAD: {
 			composition_layer_quad.eyeVisibility = eye_visibility;
 		} break;
+		// wgodot-changes::begin
+		case XR_TYPE_COMPOSITION_LAYER_PROJECTION: {
+			ERR_FAIL_COND_MSG(eye_visibility != XR_EYE_VISIBILITY_BOTH, "Stereo projection layers contain both eyes.");
+		} break;
+		// wgodot-changes::end
 
 		case XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR: {
 			composition_layer_cylinder.eyeVisibility = eye_visibility;
@@ -618,6 +641,19 @@ XrCompositionLayerBaseHeader *OpenXRCompositionLayerExtension::CompositionLayer:
 
 	// Update the layer struct for the swapchain.
 	switch (composition_layer.type) {
+		// wgodot-changes::begin
+		case XR_TYPE_COMPOSITION_LAYER_PROJECTION: {
+			if (!projection_views_valid || subimage.imageRect.extent.width % 2 != 0) {
+				return nullptr;
+			}
+			composition_layer_projection.space = layer_reference_space;
+			for (int eye = 0; eye < 2; ++eye) {
+				projection_views[eye].subImage = subimage;
+				projection_views[eye].subImage.imageRect.extent.width /= 2;
+				projection_views[eye].subImage.imageRect.offset.x += eye * projection_views[eye].subImage.imageRect.extent.width;
+			}
+		} break;
+		// wgodot-changes::end
 		case XR_TYPE_COMPOSITION_LAYER_QUAD: {
 			composition_layer_quad.space = layer_reference_space;
 			composition_layer_quad.subImage = subimage;
@@ -732,7 +768,10 @@ bool OpenXRCompositionLayerExtension::CompositionLayer::update_and_acquire_swapc
 			return subviewport.swapchain_info.acquire(should_render);
 		}
 
-		subviewport.swapchain_info.queue_free();
+		// wgodot-changes::begin
+		// Detach the viewport and its cached FBOs before retiring these images.
+		free_swapchain();
+		// wgodot-changes::end
 	}
 
 	// Create our new swap chain
@@ -786,6 +825,12 @@ void OpenXRCompositionLayerExtension::CompositionLayer::free_swapchain() {
 #endif
 	{
 		if (subviewport.swapchain_info.get_swapchain() != XR_NULL_HANDLE) {
+			// wgodot-changes::begin
+			if (subviewport.viewport.is_valid()) {
+				RID rt = RenderingServer::get_singleton()->viewport_get_render_target(subviewport.viewport);
+				RSG::texture_storage->render_target_set_override(rt, RID(), RID(), RID(), RID());
+			}
+			// wgodot-changes::end
 			subviewport.swapchain_info.queue_free();
 		}
 		subviewport.static_image = false;

@@ -194,11 +194,15 @@ float AudioStreamGeneratorPlayback::get_stream_sampling_rate() {
 }
 
 void AudioStreamGeneratorPlayback::start(double p_from_pos) {
+	// wgodot-changes::begin
+	// begin_resample() reads the first block and records EOF on a short read.
+	// Activate first so an initially empty generator supplies silence, not EOF.
+	active = true;
+	// wgodot-changes::end
 	if (mixed == 0.0) {
 		begin_resample();
 	}
 	skips = 0;
-	active = true;
 	mixed = 0.0;
 }
 

@@ -5,6 +5,12 @@ param(
     [string]$JavaDirectory = 'C:/Program Files/Eclipse Adoptium/jdk-17.0.6.10-hotspot',
     [string]$GradleExecutable,
     [string]$Proxy,
+    [ValidateSet('none', 'speed', 'size')]
+    [string]$Optimization = 'none',
+    [ValidateSet('none', 'thin', 'full')]
+    [string]$Lto = 'none',
+    [ValidateRange(1, 64)]
+    [int]$Jobs = 2,
     [switch]$KeepGoing,
     [ValidateRange(0, 2147483647)]
     [int]$WaitForProcessId = 0,
@@ -76,7 +82,7 @@ try {
         Write-BuildStatus 'running' 'native'
         $sconsArguments = @(
             'platform=android', 'arch=arm64', 'target=editor',
-            'optimize=none', 'lto=none', 'debug_symbols=no',
+            "optimize=$Optimization", "lto=$Lto", 'debug_symbols=no', '-j', $Jobs,
             'module_postgresql_enabled=no', 'generate_android_binaries=no',
             'linkflags=-Wl,-Map=bin/godot.android.editor.arm64.map',
             'progress=no'
